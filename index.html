@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#05070e" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Kali AR" />
+  <title>Kali AR — Cyber Laser Tag</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- =========================================================
+       SCREEN 1: LOBBY
+       ========================================================= -->
+  <section id="screen-lobby" class="screen active" aria-label="Kali AR Lobby">
+    <div class="lobby-bg-grid" aria-hidden="true"></div>
+    <div class="lobby-container">
+      <header class="brand-header">
+        <div class="brand-badge">SYSTEM // v1.0 AR COMBAT</div>
+        <h1 class="brand-title">
+          <span class="neon-cyan">KALI</span> <span class="neon-pink">AR</span>
+        </h1>
+        <p class="brand-subtitle">MULTIPLAYER GPS LASER TAG</p>
+      </header>
+
+      <!-- HTTPS Security Warning (shown on non-localhost http://) -->
+      <div id="https-warning" class="alert-banner alert-warning hidden" role="alert">
+        <strong>HTTPS Required:</strong> Camera and GPS are blocked by mobile browsers over plain <code>http://</code>. Deploy via HTTPS (e.g., Firebase Hosting, Netlify, GitHub Pages) or use <code>localhost</code>.
+      </div>
+
+      <!-- Firebase Placeholder Config Warning -->
+      <div id="firebase-warning" class="alert-banner alert-info hidden" role="status">
+        <strong>Firebase Setup Needed:</strong> Paste your Firebase keys in <code>app.js</code> (<code>firebaseConfig</code>) to enable online multiplayer. You can still test Camera, GPS Radar, Weapons &amp; Audio via <strong>Test Arena</strong> below.
+      </div>
+
+      <!-- Inline Error Message -->
+      <div id="lobby-error" class="alert-banner alert-error hidden" role="alert"></div>
+
+      <!-- Player Identity & Hardware Permissions -->
+      <div class="glass-card">
+        <div class="field-group">
+          <label for="player-name-input" class="field-label">CALLSIGN / PLAYER NAME</label>
+          <input
+            id="player-name-input"
+            type="text"
+            maxlength="16"
+            placeholder="OPERATOR_01"
+            autocomplete="nickname"
+          />
+        </div>
+
+        <div class="hw-section">
+          <button id="btn-enable-hw" type="button" class="btn btn-cyan btn-full">
+            ENABLE CAMERA &amp; GPS
+          </button>
+
+          <div class="status-badges-row">
+            <div class="status-pill">
+              <span class="status-label">CAM</span>
+              <span id="cam-status-badge" class="badge badge-searching">Standby</span>
+            </div>
+            <div class="status-pill">
+              <span class="status-label">GPS</span>
+              <span id="gps-status-badge" class="badge badge-searching">Standby</span>
+            </div>
+          </div>
+
+          <label class="toggle-row" for="toggle-mock-gps-lobby">
+            <span>Mock GPS (Test Mode)</span>
+            <input id="toggle-mock-gps-lobby" type="checkbox" class="cyber-switch" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Room Entry Controls (shown before joining a room) -->
+      <div id="room-entry-panel" class="glass-card">
+        <button id="btn-create-room" type="button" class="btn btn-pink btn-full">
+          CREATE ROOM
+        </button>
+
+        <div class="divider-row"><span>OR JOIN EXISTING</span></div>
+
+        <div class="join-row">
+          <input
+            id="join-code-input"
+            type="text"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            maxlength="4"
+            placeholder="4-DIGIT CODE"
+            aria-label="4-digit room code"
+          />
+          <button id="btn-join-room" type="button" class="btn btn-outline-cyan">
+            JOIN
+          </button>
+        </div>
+
+        <button id="btn-solo-test" type="button" class="btn btn-ghost btn-full">
+          LAUNCH OFFLINE TEST ARENA
+        </button>
+      </div>
+
+      <!-- Active Lobby Roster (shown after Create/Join before match start) -->
+      <div id="room-lobby-panel" class="glass-card hidden">
+        <div class="room-header-row">
+          <div>
+            <div class="field-label">ROOM CODE</div>
+            <div id="lobby-room-code" class="room-code-big">0000</div>
+          </div>
+          <button id="btn-copy-code" type="button" class="btn btn-small btn-outline-cyan">
+            COPY
+          </button>
+        </div>
+
+        <div class="players-list-header">
+          <span>CONNECTED OPERATORS</span>
+          <span id="lobby-player-count" class="neon-cyan">0</span>
+        </div>
+        <ul id="lobby-players-list" class="lobby-players-list"></ul>
+
+        <div class="lobby-actions">
+          <button id="btn-start-match" type="button" class="btn btn-cyan btn-full hidden">
+            START MATCH
+          </button>
+          <div id="waiting-host-msg" class="waiting-msg hidden">
+            Waiting for host to start match...
+          </div>
+          <button id="btn-leave-room" type="button" class="btn btn-ghost btn-full">
+            LEAVE ROOM
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       SCREEN 2: AR GAME HUD
+       ========================================================= -->
+  <section id="screen-game" class="screen" aria-label="Kali AR Game HUD">
+    <!-- Fallback animated cyber-grid when camera is unavailable/denied -->
+    <div id="cyber-grid-fallback" class="cyber-grid-fallback" aria-hidden="true">
+      <div class="cyber-horizon"></div>
+      <div class="cyber-grid-plane"></div>
+      <div id="camera-fallback-tag" class="camera-fallback-tag">CYBER-GRID FALLBACK // NO CAMERA STREAM</div>
+    </div>
+
+    <!-- Live Rear/Front Camera Feed -->
+    <video id="ar-camera" autoplay playsinline muted></video>
+
+    <!-- Visual Combat FX Overlays -->
+    <div id="laser-fx-layer" class="laser-fx-layer" aria-hidden="true">
+      <div id="laser-beam" class="laser-beam"></div>
+      <div id="muzzle-flash" class="muzzle-flash"></div>
+    </div>
+    <div id="damage-vignette" class="damage-vignette" aria-hidden="true"></div>
+    <div id="hitmarker" class="hitmarker" aria-hidden="true">
+      <span></span><span></span><span></span><span></span>
+    </div>
+
+    <!-- HUD Wrapper (receives screen-shake class) -->
+    <div id="hud-viewport" class="hud-viewport">
+      <!-- Top Bar -->
+      <header class="hud-top-bar glass-panel">
+        <div class="hp-block">
+          <div class="hp-label-row">
+            <span>HP</span>
+            <span id="hp-value">100</span>
+          </div>
+          <div class="hp-track">
+            <div id="hp-fill" class="hp-fill" style="width: 100%;"></div>
+          </div>
+        </div>
+
+        <div class="weapon-ammo-block">
+          <div id="hud-weapon-name" class="hud-weapon-name">PULSE PISTOL</div>
+          <div id="hud-ammo-count" class="hud-ammo-count">20 / 20</div>
+        </div>
+
+        <div class="hud-top-actions">
+          <button id="hud-room-badge" type="button" class="hud-chip" title="Tap to copy room code">
+            #TEST
+          </button>
+          <button id="btn-switch-camera" type="button" class="hud-icon-btn" title="Switch Camera" aria-label="Switch Camera">
+            CAM
+          </button>
+          <button id="btn-toggle-leaderboard" type="button" class="hud-icon-btn" title="Scoreboard" aria-label="Scoreboard">
+            SCORE
+          </button>
+          <button id="btn-exit-match" type="button" class="hud-icon-btn hud-icon-danger" title="Exit to Lobby" aria-label="Exit to Lobby">
+            EXIT
+          </button>
+        </div>
+      </header>
+
+      <!-- Middle HUD Row: Top-Left Radar + Top-Right Target Lock / Test Panel -->
+      <div class="hud-upper-row">
+        <!-- Top-Left GPS Mini-Radar -->
+        <div class="radar-widget glass-panel">
+          <div class="radar-canvas-wrap">
+            <canvas id="gps-radar" width="140" height="140"></canvas>
+          </div>
+          <div class="radar-meta-row">
+            <span id="radar-gps-dot" class="gps-dot gps-searching" title="GPS Status"></span>
+            <span id="radar-gps-label" class="radar-gps-label">SEARCH</span>
+            <span id="radar-distance-readout" class="radar-distance">--m</span>
+          </div>
+          <button id="btn-toggle-mock-gps-hud" type="button" class="mock-gps-pill">
+            MOCK GPS: OFF
+          </button>
+        </div>
+
+        <!-- Top-Right Target Lock & Hit Test Hook -->
+        <div class="target-panel glass-panel">
+          <div class="target-panel-title">TARGET LOCK</div>
+          <select id="target-select" class="target-select" aria-label="Select target player">
+            <option value="">Free Fire (No Lock)</option>
+          </select>
+          <button id="btn-hit-test" type="button" class="btn-hit-test">
+            HIT TEST
+          </button>
+        </div>
+      </div>
+
+      <!-- Inline HUD Alert / Toast -->
+      <div id="hud-toast" class="hud-toast hidden" role="status"></div>
+
+      <!-- Center Dynamic Crosshair -->
+      <div id="crosshair" class="crosshair" data-weapon="pulse" aria-hidden="true">
+        <div class="ch-ring"></div>
+        <div class="ch-tick ch-top"></div>
+        <div class="ch-tick ch-right"></div>
+        <div class="ch-tick ch-bottom"></div>
+        <div class="ch-tick ch-left"></div>
+        <div class="ch-dot"></div>
+      </div>
+
+      <!-- Bottom Controls -->
+      <footer class="hud-bottom">
+        <!-- Reload Progress + Manual Reload -->
+        <div class="reload-row">
+          <div id="reload-bar-container" class="reload-bar-container hidden">
+            <div class="reload-text">RELOADING WEAPON...</div>
+            <div class="reload-track">
+              <div id="reload-progress-fill" class="reload-progress-fill"></div>
+            </div>
+          </div>
+          <button id="btn-reload" type="button" class="btn-reload glass-panel">
+            RELOAD [R]
+          </button>
+        </div>
+
+        <!-- Fire Button -->
+        <div class="fire-zone">
+          <button id="btn-fire" type="button" class="btn-fire" aria-label="Fire weapon">
+            <span class="btn-fire-inner">FIRE</span>
+          </button>
+        </div>
+
+        <!-- Weapon Selector Bar -->
+        <nav class="weapon-selector" aria-label="Weapon Selector">
+          <button type="button" class="weapon-btn active" data-weapon="pulse">
+            <span class="w-name">PULSE</span>
+            <span class="w-stats">15 DMG · 20</span>
+          </button>
+          <button type="button" class="weapon-btn" data-weapon="plasma">
+            <span class="w-name">PLASMA</span>
+            <span class="w-stats">30 DMG · 8</span>
+          </button>
+          <button type="button" class="weapon-btn" data-weapon="rail">
+            <span class="w-name">RAIL</span>
+            <span class="w-stats">60 DMG · 3</span>
+          </button>
+          <button type="button" class="weapon-btn" data-weapon="scatter">
+            <span class="w-name">SCATTER</span>
+            <span class="w-stats">40 DMG · 5</span>
+          </button>
+        </nav>
+      </footer>
+    </div>
+
+    <!-- Score / Leaderboard Modal -->
+    <div id="leaderboard-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Match Leaderboard">
+      <div class="glass-card modal-card">
+        <div class="modal-header">
+          <h2>COMBAT LEADERBOARD</h2>
+          <button id="btn-close-leaderboard" type="button" class="hud-icon-btn">✕</button>
+        </div>
+        <ul id="leaderboard-list" class="leaderboard-list"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       SCREEN 3: ELIMINATION / RESPAWN OVERLAY
+       ========================================================= -->
+  <section id="screen-eliminated" class="overlay-screen hidden" aria-label="Eliminated Respawn Overlay">
+    <div class="eliminated-card glass-card">
+      <div class="eliminated-glitch">ELIMINATED</div>
+      <p id="eliminated-by-text" class="eliminated-sub">SYSTEM INTEGRITY CRITICAL</p>
+      <div class="respawn-ring">
+        <span id="respawn-countdown">5</span>
+      </div>
+      <p class="respawn-label">RESPAWNING IN SECONDS...</p>
+    </div>
+  </section>
+
+  <!-- Firebase App + Realtime Database Compat SDK v10 -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "Kali AR — Cyber Laser Tag",
+  "short_name": "Kali AR",
+  "description": "Mobile-first Web AR multiplayer laser-tag game with GPS radar and real-time Firebase combat.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05070e",
+  "theme_color": "#05070e",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
