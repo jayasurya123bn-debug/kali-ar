@@ -14,13 +14,14 @@
  * 4. Copy the `firebaseConfig` object below and replace the placeholder values.
  */
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY_HERE",
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-  databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT_ID.appspot.com",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyChajpav0nDLrI3s8GayJlRqRYqw3lx4Mk",
+  authDomain: "kali-ar.firebaseapp.com",
+  databaseURL: "https://kali-ar-default-rtdb.firebaseio.com",
+  projectId: "kali-ar",
+  storageBucket: "kali-ar.firebasestorage.app",
+  messagingSenderId: "970057276401",
+  appId: "1:970057276401:web:5ba2ca4ebb0193098c4250",
+  measurementId: "G-RLSHWGJEJ6"
 };
 
 /* ==========================================================================
