@@ -1,17 +1,17 @@
 /* ==========================================================================
-   KALI AR — WEB AR MULTIPLAYER LASER TAG ENGINE
-   Vanilla JS + Firebase Realtime Database Compat SDK v10
+   KALI AR v2.0 — WEB AR MULTIPLAYER LASER TAG & TACTICAL COMBAT ENGINE
+   Vanilla JS + Firebase Realtime Database Compat SDK v10 (No build step)
    ========================================================================== */
 
 /**
  * --------------------------------------------------------------------------
  * FIREBASE CONFIGURATION (PASTE YOUR FIREBASE CONSOLE KEYS HERE)
  * --------------------------------------------------------------------------
- * How to get these keys:
- * 1. Go to https://console.firebase.google.com/ and create/select a project.
+ * How to configure for your own Firebase project:
+ * 1. Go to https://console.firebase.google.com/ and open/create your project.
  * 2. Build -> Realtime Database -> Create Database (start in test mode for dev).
  * 3. Project Settings (gear icon) -> General -> Your apps -> Add Web App (</>).
- * 4. Copy the `firebaseConfig` object below and replace the placeholder values.
+ * 4. Replace the values in `firebaseConfig` below with your project's keys.
  */
 const firebaseConfig = {
   apiKey: "AIzaSyChajpav0nDLrI3s8GayJlRqRYqw3lx4Mk",
@@ -24,10 +24,22 @@ const firebaseConfig = {
   measurementId: "G-RLSHWGJEJ6"
 };
 
+/**
+ * --------------------------------------------------------------------------
+ * CONFIGURABLE THROWABLE BLAST RADII (IN METERS)
+ * --------------------------------------------------------------------------
+ */
+const BLAST_RADII = {
+  smoke: 15,
+  flashbang: 12,
+  emp: 20,
+  frag: 10
+};
+
 /* ==========================================================================
-   WEAPON DEFINITIONS
+   ARSENAL DEFINITIONS (6 GUNS, 4 THROWABLES, 2 TACTICAL)
    ========================================================================== */
-const WEAPONS = {
+const GUNS = {
   pulse: {
     id: 'pulse',
     name: 'PULSE PISTOL',
@@ -35,8 +47,20 @@ const WEAPONS = {
     damage: 15,
     maxAmmo: 20,
     fireRateMs: 160,
-    reloadMs: 1100,
-    wideBeam: false
+    reloadMs: 1050,
+    fireMode: 'tap',
+    beamClass: ''
+  },
+  smg: {
+    id: 'smg',
+    name: 'DUAL SMG',
+    color: '#00ff66',
+    damage: 8,
+    maxAmmo: 40,
+    fireRateMs: 85,
+    reloadMs: 1350,
+    fireMode: 'auto',
+    beamClass: ''
   },
   plasma: {
     id: 'plasma',
@@ -46,27 +70,97 @@ const WEAPONS = {
     maxAmmo: 8,
     fireRateMs: 420,
     reloadMs: 1400,
-    wideBeam: false
+    fireMode: 'tap',
+    beamClass: 'wide'
   },
   rail: {
     id: 'rail',
     name: 'RAIL SNIPER',
     color: '#ffdd00',
-    damage: 60,
+    damage: 75,
     maxAmmo: 3,
-    fireRateMs: 950,
-    reloadMs: 1800,
-    wideBeam: false
+    fireRateMs: 1000,
+    reloadMs: 1850,
+    fireMode: 'tap',
+    beamClass: 'piercing',
+    zoomOverlay: true
   },
   scatter: {
     id: 'scatter',
-    name: 'SCATTER SHOT',
+    name: 'SCATTER SHOTGUN',
     color: '#aa00ff',
-    damage: 40,
+    damage: 45,
     maxAmmo: 5,
-    fireRateMs: 650,
+    fireRateMs: 680,
     reloadMs: 1600,
-    wideBeam: true
+    fireMode: 'tap',
+    beamClass: 'wide',
+    heavyShake: true
+  },
+  arc: {
+    id: 'arc',
+    name: 'ARC TESLA GUN',
+    color: '#00aaff',
+    damage: 12,
+    maxAmmo: 50,
+    fireRateMs: 130,
+    reloadMs: 1700,
+    fireMode: 'beam',
+    beamClass: 'arc'
+  }
+};
+
+const THROWABLES = {
+  smoke: {
+    id: 'smoke',
+    name: 'SMOKE BOMB',
+    color: '#d8e2ec',
+    radiusMeters: BLAST_RADII.smoke,
+    durationMs: 6000,
+    cooldownMs: 10000
+  },
+  flashbang: {
+    id: 'flashbang',
+    name: 'FLASHBANG',
+    color: '#ffdd00',
+    radiusMeters: BLAST_RADII.flashbang,
+    durationMs: 4000,
+    cooldownMs: 12000
+  },
+  emp: {
+    id: 'emp',
+    name: 'EMP GRENADE',
+    color: '#00aaff',
+    radiusMeters: BLAST_RADII.emp,
+    durationMs: 5000,
+    cooldownMs: 15000
+  },
+  frag: {
+    id: 'frag',
+    name: 'PLASMA FRAG',
+    color: '#ff0055',
+    radiusMeters: BLAST_RADII.frag,
+    durationMs: 800,
+    cooldownMs: 14000
+  }
+};
+
+const TACTICAL = {
+  shield: {
+    id: 'shield',
+    name: 'ENERGY SHIELD',
+    color: '#00ffcc',
+    maxShield: 50,
+    durationMs: 8000,
+    cooldownMs: 16000
+  },
+  medkit: {
+    id: 'medkit',
+    name: 'NANO MEDKIT',
+    color: '#00ff66',
+    healAmount: 40,
+    durationMs: 3000,
+    cooldownMs: 14000
   }
 };
 
@@ -83,54 +177,75 @@ const state = {
 
   hp: 100,
   maxHp: 100,
+  shield: 0,
+  maxShield: 50,
   score: 0,
   isDead: false,
   respawnTimerId: null,
 
-  currentWeapon: 'pulse',
+  // Active Arsenal selection
+  selectedKind: 'gun', // 'gun' | 'throwable' | 'tactical'
+  selectedId: 'pulse',
+  currentGun: 'pulse',
   ammo: {
-    pulse: WEAPONS.pulse.maxAmmo,
-    plasma: WEAPONS.plasma.maxAmmo,
-    rail: WEAPONS.rail.maxAmmo,
-    scatter: WEAPONS.scatter.maxAmmo
+    pulse: GUNS.pulse.maxAmmo,
+    smg: GUNS.smg.maxAmmo,
+    plasma: GUNS.plasma.maxAmmo,
+    rail: GUNS.rail.maxAmmo,
+    scatter: GUNS.scatter.maxAmmo,
+    arc: GUNS.arc.maxAmmo
   },
   lastFireTime: 0,
   isReloading: false,
   reloadAnimFrame: null,
+  isHoldingFire: false,
+  autoFireIntervalId: null,
+  arcRafId: null,
+
+  // Cooldowns { itemId: expiresAtMs }
+  cooldowns: {},
+
+  // Active Status Effects
+  isEmpJammed: false,
+  empTimerId: null,
+  smokeTimerId: null,
+  flashTimerId: null,
+  shieldTimerId: null,
+  medkitIntervalId: null,
+  medkitTimerId: null,
 
   // Camera
   cameraStream: null,
   facingMode: 'environment',
-  cameraStatus: 'Standby', // Standby | Locked | Denied
+  cameraStatus: 'Standby',
 
   // GPS & Compass
   gpsWatchId: null,
-  gpsStatus: 'Standby', // Standby | Searching | Locked | Denied
+  gpsStatus: 'Standby',
   mockGpsEnabled: false,
+  friendlyFireTest: false,
   mockGpsTimerId: null,
-  location: {
-    lat: null,
-    lng: null,
-    accuracy: null,
-    heading: 0
-  },
+  location: { lat: null, lng: null, accuracy: null, heading: 0 },
   compassHeading: 0,
 
-  // Multiplayer
+  // Multiplayer & Radar FX
   firebaseReady: false,
   db: null,
-  players: {}, // { playerId: { name, hp, maxHp, score, weapon, lastHitBy, location, updatedAt } }
+  players: {},
   roomMetaRef: null,
   roomPlayersRef: null,
+  roomEventsRef: null,
   selfPlayerRef: null,
+  processedEventIds: new Set(),
   mockTargets: {},
+  radarShockwaves: [], // { type, color, origin, maxRadiusMeters, startTime, durationMs }
   radarSweepAngle: 0,
   radarRafId: null
 };
 
 /* ==========================================================================
    DOM ELEMENTS
-   ========================================================================== */
+   ========================================================= */
 const el = {
   screenLobby: document.getElementById('screen-lobby'),
   screenGame: document.getElementById('screen-game'),
@@ -145,6 +260,7 @@ const el = {
   camStatusBadge: document.getElementById('cam-status-badge'),
   gpsStatusBadge: document.getElementById('gps-status-badge'),
   toggleMockGpsLobby: document.getElementById('toggle-mock-gps-lobby'),
+  toggleFriendlyFireLobby: document.getElementById('toggle-friendly-fire-lobby'),
 
   roomEntryPanel: document.getElementById('room-entry-panel'),
   roomLobbyPanel: document.getElementById('room-lobby-panel'),
@@ -161,17 +277,27 @@ const el = {
   waitingHostMsg: document.getElementById('waiting-host-msg'),
   btnLeaveRoom: document.getElementById('btn-leave-room'),
 
-  // Game HUD
+  // Game HUD & FX
   arCamera: document.getElementById('ar-camera'),
   cameraFallbackTag: document.getElementById('camera-fallback-tag'),
   hudViewport: document.getElementById('hud-viewport'),
   laserBeam: document.getElementById('laser-beam'),
   muzzleFlash: document.getElementById('muzzle-flash'),
+  arcLightningCanvas: document.getElementById('arc-lightning-canvas'),
+  railZoomOverlay: document.getElementById('rail-zoom-overlay'),
+  smokeOverlay: document.getElementById('smoke-overlay'),
+  flashbangOverlay: document.getElementById('flashbang-overlay'),
+  empOverlay: document.getElementById('emp-overlay'),
+  fragBurstOverlay: document.getElementById('frag-burst-overlay'),
+  shieldOverlay: document.getElementById('shield-overlay'),
+  medkitOverlay: document.getElementById('medkit-overlay'),
   damageVignette: document.getElementById('damage-vignette'),
   hitmarker: document.getElementById('hitmarker'),
 
   hpValue: document.getElementById('hp-value'),
   hpFill: document.getElementById('hp-fill'),
+  shieldValue: document.getElementById('shield-value'),
+  shieldFill: document.getElementById('shield-fill'),
   hudWeaponName: document.getElementById('hud-weapon-name'),
   hudAmmoCount: document.getElementById('hud-ammo-count'),
   hudRoomBadge: document.getElementById('hud-room-badge'),
@@ -180,6 +306,7 @@ const el = {
   btnExitMatch: document.getElementById('btn-exit-match'),
 
   radarCanvas: document.getElementById('gps-radar'),
+  radarEmpStatic: document.getElementById('radar-emp-static'),
   radarGpsDot: document.getElementById('radar-gps-dot'),
   radarGpsLabel: document.getElementById('radar-gps-label'),
   radarDistanceReadout: document.getElementById('radar-distance-readout'),
@@ -187,6 +314,8 @@ const el = {
 
   targetSelect: document.getElementById('target-select'),
   btnHitTest: document.getElementById('btn-hit-test'),
+  btnToggleFriendlyFireHud: document.getElementById('btn-toggle-friendly-fire-hud'),
+  selfTestRange: document.getElementById('self-test-range'),
   hudToast: document.getElementById('hud-toast'),
   crosshair: document.getElementById('crosshair'),
 
@@ -194,7 +323,15 @@ const el = {
   reloadProgressFill: document.getElementById('reload-progress-fill'),
   btnReload: document.getElementById('btn-reload'),
   btnFire: document.getElementById('btn-fire'),
-  weaponButtons: document.querySelectorAll('.weapon-btn'),
+  btnFireLabel: document.getElementById('btn-fire-label'),
+
+  arsenalDrawer: document.getElementById('arsenal-drawer'),
+  btnCollapseArsenal: document.getElementById('btn-collapse-arsenal'),
+  arsenalTabs: document.querySelectorAll('.arsenal-tab'),
+  tabGuns: document.getElementById('tab-guns'),
+  tabThrowables: document.getElementById('tab-throwables'),
+  tabTactical: document.getElementById('tab-tactical'),
+  arsenalItems: document.querySelectorAll('.arsenal-item'),
 
   leaderboardModal: document.getElementById('leaderboard-modal'),
   btnCloseLeaderboard: document.getElementById('btn-close-leaderboard'),
@@ -213,9 +350,10 @@ document.addEventListener('DOMContentLoaded', () => {
   initFirebase();
   restoreInputs();
   bindEvents();
-  selectWeapon('pulse', false);
+  selectArsenalItem('gun', 'pulse', false);
   updateHardwareBadges();
   startRadarLoop();
+  startCooldownLoop();
 });
 
 function getOrCreatePlayerId() {
@@ -294,67 +432,41 @@ function bindEvents() {
     await Promise.all([requestCamera(), requestGps()]);
   });
 
-  el.toggleMockGpsLobby.addEventListener('change', (e) => {
-    setMockGpsMode(e.target.checked);
-  });
+  el.toggleMockGpsLobby.addEventListener('change', (e) => setMockGpsMode(e.target.checked));
+  el.btnToggleMockGpsHud.addEventListener('click', () => setMockGpsMode(!state.mockGpsEnabled));
 
-  el.btnToggleMockGpsHud.addEventListener('click', () => {
-    setMockGpsMode(!state.mockGpsEnabled);
-  });
+  el.toggleFriendlyFireLobby.addEventListener('change', (e) => setFriendlyFireMode(e.target.checked));
+  el.btnToggleFriendlyFireHud.addEventListener('click', () => setFriendlyFireMode(!state.friendlyFireTest));
 
-  el.btnCreateRoom.addEventListener('click', () => {
-    SoundFX.unlock();
-    createRoom();
-  });
-
-  el.btnJoinRoom.addEventListener('click', () => {
-    SoundFX.unlock();
-    joinRoom();
-  });
-
-  el.btnSoloTest.addEventListener('click', () => {
-    SoundFX.unlock();
-    launchSoloTestArena();
-  });
+  el.btnCreateRoom.addEventListener('click', () => { SoundFX.unlock(); createRoom(); });
+  el.btnJoinRoom.addEventListener('click', () => { SoundFX.unlock(); joinRoom(); });
+  el.btnSoloTest.addEventListener('click', () => { SoundFX.unlock(); launchSoloTestArena(); });
 
   el.btnCopyCode.addEventListener('click', () => copyRoomCode(state.roomCode));
   el.hudRoomBadge.addEventListener('click', () => copyRoomCode(state.roomCode));
 
-  el.btnStartMatch.addEventListener('click', () => {
-    SoundFX.unlock();
-    startMultiplayerMatch();
-  });
-
-  el.btnLeaveRoom.addEventListener('click', () => {
-    leaveRoom();
-  });
-
-  el.btnExitMatch.addEventListener('click', () => {
-    leaveRoom();
-  });
-
-  el.btnSwitchCamera.addEventListener('click', () => {
-    switchCamera();
-  });
+  el.btnStartMatch.addEventListener('click', () => { SoundFX.unlock(); startMultiplayerMatch(); });
+  el.btnLeaveRoom.addEventListener('click', () => leaveRoom());
+  el.btnExitMatch.addEventListener('click', () => leaveRoom());
+  el.btnSwitchCamera.addEventListener('click', () => switchCamera());
 
   el.btnToggleLeaderboard.addEventListener('click', () => {
     renderLeaderboard();
     el.leaderboardModal.classList.remove('hidden');
   });
-
-  el.btnCloseLeaderboard.addEventListener('click', () => {
-    el.leaderboardModal.classList.add('hidden');
-  });
-
+  el.btnCloseLeaderboard.addEventListener('click', () => el.leaderboardModal.classList.add('hidden'));
   el.leaderboardModal.addEventListener('click', (e) => {
-    if (e.target === el.leaderboardModal) {
-      el.leaderboardModal.classList.add('hidden');
-    }
+    if (e.target === el.leaderboardModal) el.leaderboardModal.classList.add('hidden');
   });
 
-  el.btnFire.addEventListener('click', () => {
+  // Fire / Use Button (supports single tap + hold-to-fire for SMG & Arc Beam)
+  el.btnFire.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
     SoundFX.unlock();
-    fireWeapon();
+    startFireOrUse();
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((evt) => {
+    el.btnFire.addEventListener(evt, () => stopHoldFire());
   });
 
   el.btnReload.addEventListener('click', () => {
@@ -366,36 +478,45 @@ function bindEvents() {
     SoundFX.unlock();
     const targetId = el.targetSelect.value;
     if (!targetId) {
-      showHudToast('Select a target in TARGET LOCK first');
+      showHudToast('Select a target in TARGET & TEST first');
       return;
     }
     onTargetHit(targetId);
   });
 
-  el.weaponButtons.forEach((btn) => {
+  // Collapsible 3-Tab Arsenal Drawer
+  el.btnCollapseArsenal.addEventListener('click', () => {
+    const collapsed = el.arsenalDrawer.classList.toggle('collapsed');
+    el.btnCollapseArsenal.textContent = collapsed ? '▴' : '▾';
+  });
+
+  el.arsenalTabs.forEach((tab) => {
+    tab.addEventListener('click', () => switchArsenalTab(tab.dataset.tab));
+  });
+
+  el.arsenalItems.forEach((btn) => {
     btn.addEventListener('click', () => {
       SoundFX.unlock();
-      selectWeapon(btn.dataset.weapon, true);
+      selectArsenalItem(btn.dataset.kind, btn.dataset.id, true);
     });
   });
 
-  // Keyboard shortcuts for desktop testing
+  // Desktop keyboard shortcuts
   document.addEventListener('keydown', (e) => {
     if (!state.inMatch || state.isDead) return;
-    if (e.code === 'Space') {
+    if (e.code === 'Space' && !e.repeat) {
       e.preventDefault();
       SoundFX.unlock();
-      fireWeapon();
+      startFireOrUse();
     } else if (e.key === 'r' || e.key === 'R') {
       SoundFX.unlock();
       startReload();
-    } else if (['1', '2', '3', '4'].includes(e.key)) {
-      const keys = ['pulse', 'plasma', 'rail', 'scatter'];
-      selectWeapon(keys[Number(e.key) - 1], true);
     }
   });
+  document.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') stopHoldFire();
+  });
 
-  // Optional compass heading for radar rotation
   window.addEventListener('deviceorientation', (e) => {
     if (typeof e.webkitCompassHeading === 'number') {
       state.compassHeading = e.webkitCompassHeading;
@@ -428,19 +549,13 @@ function showHudToast(msg) {
   el.hudToast.textContent = msg;
   el.hudToast.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    el.hudToast.classList.add('hidden');
-  }, 2200);
+  toastTimer = setTimeout(() => el.hudToast.classList.add('hidden'), 2400);
 }
 
 function copyRoomCode(code) {
   if (!code) return;
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(code).then(() => {
-      showHudToast(`Copied Room #${code}`);
-    }).catch(() => {
-      showHudToast(`Room #${code}`);
-    });
+    navigator.clipboard.writeText(code).then(() => showHudToast(`Copied Room #${code}`)).catch(() => showHudToast(`Room #${code}`));
   } else {
     showHudToast(`Room #${code}`);
   }
@@ -503,7 +618,7 @@ async function switchCamera() {
 }
 
 /* ==========================================================================
-   GPS & MOCK GPS IMPLEMENTATION
+   GPS, MOCK GPS & FRIENDLY FIRE TEST MODES
    ========================================================================== */
 function requestGps() {
   if (state.mockGpsEnabled) {
@@ -542,10 +657,7 @@ function requestGps() {
         state.gpsStatus = 'Locked';
         updateHardwareBadges();
         syncLocationToFirebase();
-        if (!settled) {
-          settled = true;
-          resolve(true);
-        }
+        if (!settled) { settled = true; resolve(true); }
       },
       (err) => {
         console.warn('GPS error:', err);
@@ -553,18 +665,11 @@ function requestGps() {
         state.gpsStatus = err.code === 1 ? 'Denied' : 'Searching';
         updateHardwareBadges();
         if (err.code === 1) {
-          showLobbyError('GPS permission denied. Enable location or turn on Mock GPS (Test Mode).');
+          showLobbyError('GPS permission denied. Enable location or toggle Mock GPS (Test Mode).');
         }
-        if (!settled) {
-          settled = true;
-          resolve(false);
-        }
+        if (!settled) { settled = true; resolve(false); }
       },
-      {
-        enableHighAccuracy: true,
-        maximumAge: 1000,
-        timeout: 10000
-      }
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
     );
   });
 }
@@ -581,7 +686,6 @@ function setMockGpsMode(enabled) {
   }
 
   if (enabled) {
-    // Stop real watch while mocking
     if (state.gpsWatchId !== null && 'geolocation' in navigator) {
       navigator.geolocation.clearWatch(state.gpsWatchId);
       state.gpsWatchId = null;
@@ -589,33 +693,27 @@ function setMockGpsMode(enabled) {
 
     const baseLat = state.location.lat ?? 37.7749;
     const baseLng = state.location.lng ?? -122.4194;
-    state.location = {
-      lat: baseLat,
-      lng: baseLng,
-      accuracy: 4,
-      heading: 0
-    };
+    state.location = { lat: baseLat, lng: baseLng, accuracy: 4, heading: 0 };
     state.gpsStatus = 'Locked';
     seedMockTargets(baseLat, baseLng);
     updateHardwareBadges();
     syncLocationToFirebase();
 
-    // Gently move mock targets & slight player jitter for realistic radar testing
     let tick = 0;
     state.mockGpsTimerId = setInterval(() => {
       tick += 0.25;
-      if (state.mockTargets.mock_drone_1) {
-        state.mockTargets.mock_drone_1.location.lat = baseLat + Math.sin(tick) * 0.00018;
-        state.mockTargets.mock_drone_1.location.lng = baseLng + Math.cos(tick) * 0.00018;
+      if (state.mockTargets.mock_drone_near) {
+        state.mockTargets.mock_drone_near.location.lat = baseLat + Math.sin(tick) * 0.00007;
+        state.mockTargets.mock_drone_near.location.lng = baseLng + Math.cos(tick) * 0.00007;
       }
-      if (state.mockTargets.mock_drone_2) {
-        state.mockTargets.mock_drone_2.location.lat = baseLat - Math.cos(tick * 0.7) * 0.00028;
-        state.mockTargets.mock_drone_2.location.lng = baseLng + Math.sin(tick * 0.7) * 0.00024;
+      if (state.mockTargets.mock_drone_far) {
+        state.mockTargets.mock_drone_far.location.lat = baseLat - Math.cos(tick * 0.6) * 0.00024;
+        state.mockTargets.mock_drone_far.location.lng = baseLng + Math.sin(tick * 0.6) * 0.00022;
       }
       refreshTargetDropdown();
     }, 1000);
 
-    showHudToast('Mock GPS Active (Test Mode)');
+    showHudToast('Mock GPS Active');
   } else {
     state.mockTargets = {};
     refreshTargetDropdown();
@@ -623,20 +721,32 @@ function setMockGpsMode(enabled) {
   }
 }
 
+function setFriendlyFireMode(enabled) {
+  state.friendlyFireTest = enabled;
+  el.toggleFriendlyFireLobby.checked = enabled;
+  el.btnToggleFriendlyFireHud.textContent = enabled ? 'SELF-TEST: ON' : 'SELF-TEST: OFF';
+  el.btnToggleFriendlyFireHud.classList.toggle('active', enabled);
+  if (state.inMatch) {
+    showHudToast(enabled ? 'Self-Test ON (Grenades hit self)' : 'Self-Test OFF');
+  }
+}
+
 function seedMockTargets(baseLat, baseLng) {
   state.mockTargets = {
-    mock_drone_1: {
-      name: 'MOCK-DRONE-A',
+    mock_drone_near: {
+      name: 'DRONE-NEAR',
       hp: 100,
       maxHp: 100,
+      shield: 0,
       score: 0,
       weapon: 'plasma',
-      location: { lat: baseLat + 0.00012, lng: baseLng + 0.00014, accuracy: 5, heading: 180 }
+      location: { lat: baseLat + 0.00006, lng: baseLng + 0.00006, accuracy: 4, heading: 180 }
     },
-    mock_drone_2: {
-      name: 'MOCK-DRONE-B',
+    mock_drone_far: {
+      name: 'DRONE-FAR',
       hp: 100,
       maxHp: 100,
+      shield: 25,
       score: 0,
       weapon: 'rail',
       location: { lat: baseLat - 0.00022, lng: baseLng + 0.00018, accuracy: 5, heading: 90 }
@@ -649,7 +759,6 @@ function updateHardwareBadges() {
   applyBadgeStyle(el.camStatusBadge, state.cameraStatus);
   applyBadgeStyle(el.gpsStatusBadge, state.gpsStatus);
 
-  // HUD Radar status dot & label
   el.radarGpsDot.className = 'gps-dot';
   if (state.gpsStatus === 'Locked') {
     el.radarGpsDot.classList.add('gps-locked');
@@ -667,28 +776,19 @@ function updateHardwareBadges() {
 function applyBadgeStyle(badgeEl, status) {
   badgeEl.textContent = status;
   badgeEl.className = 'badge';
-  if (status === 'Locked') {
-    badgeEl.classList.add('badge-locked');
-  } else if (status === 'Denied') {
-    badgeEl.classList.add('badge-denied');
-  } else {
-    badgeEl.classList.add('badge-searching');
-  }
+  if (status === 'Locked') badgeEl.classList.add('badge-locked');
+  else if (status === 'Denied') badgeEl.classList.add('badge-denied');
+  else badgeEl.classList.add('badge-searching');
 }
 
 /* ==========================================================================
-   HAVERSINE DISTANCE, BEARING & MINI-RADAR RENDERING
+   HAVERSINE DISTANCE, BEARING & GPS MINI-RADAR (WITH SHOCKWAVE RINGS)
    ========================================================================== */
-function toRad(deg) {
-  return (deg * Math.PI) / 180;
-}
-
-function toDeg(rad) {
-  return (rad * 180) / Math.PI;
-}
+function toRad(deg) { return (deg * Math.PI) / 180; }
+function toDeg(rad) { return (rad * 180) / Math.PI; }
 
 /**
- * Haversine distance in meters between two GPS coordinates
+ * Haversine distance in meters between two lat/lng coordinates.
  */
 function haversineDistance(lat1, lng1, lat2, lng2) {
   const R = 6371000;
@@ -698,13 +798,9 @@ function haversineDistance(lat1, lng1, lat2, lng2) {
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
     Math.sin(dLng / 2) * Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/**
- * Initial bearing in degrees (0 = North, 90 = East)
- */
 function calculateBearing(lat1, lng1, lat2, lng2) {
   const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
   const x =
@@ -713,12 +809,32 @@ function calculateBearing(lat1, lng1, lat2, lng2) {
   return (toDeg(Math.atan2(y, x)) + 360) % 360;
 }
 
+/**
+ * Offset a GPS coordinate northward by `meters` (used for Self-Test distance offset).
+ */
+function offsetLatMeters(lat, meters) {
+  return lat + meters / 111320;
+}
+
 function getAllCombinedTargets() {
   const combined = { ...state.players };
   if (state.mockGpsEnabled || state.isSoloTest) {
     Object.assign(combined, state.mockTargets);
   }
   return combined;
+}
+
+function addRadarShockwave(type, origin, radiusMeters) {
+  const def = THROWABLES[type];
+  if (!def || !origin) return;
+  state.radarShockwaves.push({
+    type,
+    color: def.color,
+    origin,
+    maxRadiusMeters: radiusMeters || def.radiusMeters,
+    startTime: performance.now(),
+    durationMs: 2200
+  });
 }
 
 function startRadarLoop() {
@@ -732,7 +848,6 @@ function startRadarLoop() {
     state.radarSweepAngle = (state.radarSweepAngle + 0.035) % (Math.PI * 2);
     ctx.clearRect(0, 0, size, size);
 
-    // Subtle radial background
     const bgGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, radius);
     bgGrad.addColorStop(0, 'rgba(0, 255, 204, 0.14)');
     bgGrad.addColorStop(1, 'rgba(2, 10, 14, 0.92)');
@@ -741,7 +856,6 @@ function startRadarLoop() {
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Concentric rings
     ctx.strokeStyle = 'rgba(0, 255, 204, 0.24)';
     ctx.lineWidth = 1;
     [0.33, 0.66, 1].forEach((frac) => {
@@ -750,7 +864,6 @@ function startRadarLoop() {
       ctx.stroke();
     });
 
-    // Cross lines
     ctx.beginPath();
     ctx.moveTo(cx - radius, cy);
     ctx.lineTo(cx + radius, cy);
@@ -758,7 +871,7 @@ function startRadarLoop() {
     ctx.lineTo(cx, cy + radius);
     ctx.stroke();
 
-    // Rotating scanner sweep wedge
+    // Scanner sweep wedge
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(state.radarSweepAngle);
@@ -773,31 +886,19 @@ function startRadarLoop() {
     ctx.fill();
     ctx.restore();
 
-    // Plot nearby targets using real GPS Haversine + Bearing
     let nearestDist = null;
     const hasMyLoc = state.location.lat !== null && state.location.lng !== null;
     const combined = getAllCombinedTargets();
     const entries = Object.entries(combined).filter(([id]) => id !== state.playerId);
 
-    // Dynamic radar range: 60m default, expands to fit further friends up to 500m
-    let maxRange = 60;
+    let maxRange = 50;
     const computedPoints = [];
 
     if (hasMyLoc) {
       for (const [id, p] of entries) {
         if (!p || !p.location || p.location.lat == null || p.location.lng == null) continue;
-        const dist = haversineDistance(
-          state.location.lat,
-          state.location.lng,
-          p.location.lat,
-          p.location.lng
-        );
-        const bearing = calculateBearing(
-          state.location.lat,
-          state.location.lng,
-          p.location.lat,
-          p.location.lng
-        );
+        const dist = haversineDistance(state.location.lat, state.location.lng, p.location.lat, p.location.lng);
+        const bearing = calculateBearing(state.location.lat, state.location.lng, p.location.lat, p.location.lng);
         if (nearestDist === null || dist < nearestDist) nearestDist = dist;
         if (dist > maxRange) maxRange = Math.min(500, Math.ceil(dist / 50) * 50);
         computedPoints.push({ id, player: p, dist, bearing });
@@ -805,9 +906,37 @@ function startRadarLoop() {
     }
 
     const headingOffset = state.compassHeading || state.location.heading || 0;
+
+    // Draw Expanding Throwable Shockwave Rings
+    const now = performance.now();
+    state.radarShockwaves = state.radarShockwaves.filter((sw) => now - sw.startTime < sw.durationMs);
+    if (hasMyLoc) {
+      for (const sw of state.radarShockwaves) {
+        const progress = (now - sw.startTime) / sw.durationMs;
+        const dist = haversineDistance(state.location.lat, state.location.lng, sw.origin.lat, sw.origin.lng);
+        const bearing = calculateBearing(state.location.lat, state.location.lng, sw.origin.lat, sw.origin.lng);
+        const relAngleRad = toRad(bearing - headingOffset - 90);
+        const normDist = Math.min(1, dist / maxRange);
+        const sx = cx + Math.cos(relAngleRad) * (normDist * (radius - 6));
+        const sy = cy + Math.sin(relAngleRad) * (normDist * (radius - 6));
+        const wavePx = Math.max(8, (sw.maxRadiusMeters / maxRange) * (radius - 6) * progress);
+
+        ctx.save();
+        ctx.strokeStyle = sw.color;
+        ctx.globalAlpha = Math.max(0, 1 - progress);
+        ctx.lineWidth = 2.5;
+        ctx.shadowColor = sw.color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(sx, sy, wavePx, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // Plot nearby friends/targets
     for (const pt of computedPoints) {
-      const relAngleDeg = (pt.bearing - headingOffset - 90);
-      const relAngleRad = toRad(relAngleDeg);
+      const relAngleRad = toRad(pt.bearing - headingOffset - 90);
       const normDist = Math.min(1, pt.dist / maxRange);
       const px = cx + Math.cos(relAngleRad) * (normDist * (radius - 6));
       const py = cy + Math.sin(relAngleRad) * (normDist * (radius - 6));
@@ -825,7 +954,7 @@ function startRadarLoop() {
       ctx.restore();
     }
 
-    // Center player marker
+    // Center player triangle
     ctx.save();
     ctx.fillStyle = '#00ffcc';
     ctx.shadowColor = '#00ffcc';
@@ -838,12 +967,9 @@ function startRadarLoop() {
     ctx.fill();
     ctx.restore();
 
-    // Update nearest distance readout
     if (nearestDist !== null) {
       el.radarDistanceReadout.textContent =
-        nearestDist >= 1000
-          ? `${(nearestDist / 1000).toFixed(1)}km`
-          : `${Math.round(nearestDist)}m`;
+        nearestDist >= 1000 ? `${(nearestDist / 1000).toFixed(1)}km` : `${Math.round(nearestDist)}m`;
     } else {
       el.radarDistanceReadout.textContent = '--m';
     }
@@ -863,9 +989,7 @@ const SoundFX = {
   ensureContext() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-      }
+      if (AudioCtx) this.ctx = new AudioCtx();
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -877,25 +1001,16 @@ const SoundFX = {
     this.ensureContext();
   },
 
-  playFire(weaponId) {
+  playFire(gunId) {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    if (weaponId === 'pulse') {
-      // Crisp high-to-mid sci-fi pew
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(1150, now);
-      osc.frequency.exponentialRampToValueAtTime(210, now + 0.13);
-      gain.gain.setValueAtTime(0.28, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.15);
-    } else if (weaponId === 'plasma') {
-      // Thick sawtooth sweep zap
+    if (gunId === 'pulse') {
+      this._sweep(1150, 210, 0.13, 'triangle', 0.28);
+    } else if (gunId === 'smg') {
+      this._sweep(920, 280, 0.065, 'square', 0.16);
+    } else if (gunId === 'plasma') {
       const osc = ctx.createOscillator();
       const filter = ctx.createBiquadFilter();
       const gain = ctx.createGain();
@@ -910,71 +1025,24 @@ const SoundFX = {
       osc.connect(filter).connect(gain).connect(ctx.destination);
       osc.start(now);
       osc.stop(now + 0.26);
-    } else if (weaponId === 'rail') {
-      // High-voltage crack + sub-bass boom
-      const oscHigh = ctx.createOscillator();
-      const oscLow = ctx.createOscillator();
-      const gainHigh = ctx.createGain();
-      const gainLow = ctx.createGain();
-
-      oscHigh.type = 'square';
-      oscHigh.frequency.setValueAtTime(2200, now);
-      oscHigh.frequency.exponentialRampToValueAtTime(160, now + 0.32);
-      gainHigh.gain.setValueAtTime(0.22, now);
-      gainHigh.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
-
-      oscLow.type = 'sine';
-      oscLow.frequency.setValueAtTime(160, now);
-      oscLow.frequency.exponentialRampToValueAtTime(42, now + 0.38);
-      gainLow.gain.setValueAtTime(0.4, now);
-      gainLow.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-
-      oscHigh.connect(gainHigh).connect(ctx.destination);
-      oscLow.connect(gainLow).connect(ctx.destination);
-      oscHigh.start(now);
-      oscLow.start(now);
-      oscHigh.stop(now + 0.35);
-      oscLow.stop(now + 0.42);
-    } else if (weaponId === 'scatter') {
-      // Wide detuned multi-oscillator blast + noise burst
-      [340, 415, 275].forEach((freq) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(freq, now);
-        osc.frequency.exponentialRampToValueAtTime(75, now + 0.22);
-        gain.gain.setValueAtTime(0.16, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
-        osc.connect(gain).connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.24);
-      });
-      this._noiseBurst(0.16, 1800, 0.22);
+    } else if (gunId === 'rail') {
+      this._sweep(2400, 140, 0.34, 'square', 0.24);
+      this._sweep(165, 38, 0.4, 'sine', 0.42);
+    } else if (gunId === 'scatter') {
+      [340, 415, 275].forEach((freq) => this._sweep(freq, 75, 0.22, 'sawtooth', 0.15));
+      this._noiseBurst(0.18, 1900, 0.24);
+    } else if (gunId === 'arc') {
+      this._sweep(480 + Math.random() * 240, 180, 0.11, 'sawtooth', 0.14);
+      this._noiseBurst(0.09, 3400, 0.12);
     }
   },
 
-  playReload() {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(280, now);
-    osc.frequency.exponentialRampToValueAtTime(920, now + 0.28);
-    gain.gain.setValueAtTime(0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.32);
-  },
+  playReload() { this._sweep(280, 940, 0.26, 'sine', 0.18); },
 
   playHitConfirm() {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-
     [1320, 1760].forEach((freq, idx) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -993,7 +1061,6 @@ const SoundFX = {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
-
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sawtooth';
@@ -1006,14 +1073,99 @@ const SoundFX = {
     osc.stop(now + 0.32);
   },
 
+  playSmokeHiss() {
+    this.ensureContext();
+    this._noiseBurst(1.4, 2400, 0.22);
+  },
+
+  playFlashbangRing() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    this._noiseBurst(0.25, 3200, 0.32);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(3400, now);
+    gain.gain.setValueAtTime(0.2, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 3.2);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 3.25);
+  },
+
+  playEmpZap() {
+    this.ensureContext();
+    this._sweep(1600, 55, 0.55, 'sawtooth', 0.3);
+    this._noiseBurst(0.35, 1400, 0.2);
+  },
+
+  playFragExplosion() {
+    this.ensureContext();
+    this._sweep(150, 28, 0.65, 'sine', 0.45);
+    this._noiseBurst(0.55, 950, 0.38);
+  },
+
+  playShieldHum() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [220, 330, 440].forEach((f) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.25, now + 0.35);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.44);
+    });
+  },
+
+  playMedkitChime() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t = now + idx * 0.08;
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.16, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.26);
+    });
+  },
+
+  _sweep(startHz, endHz, durSec, waveType, vol) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = waveType;
+    osc.frequency.setValueAtTime(startHz, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endHz), now + durSec);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + durSec);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + durSec + 0.02);
+  },
+
   _noiseBurst(durationSec, cutoffHz, volume) {
     const ctx = this.ctx;
+    if (!ctx) return;
     const bufferSize = Math.floor(ctx.sampleRate * durationSec);
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
+    for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
     const noise = ctx.createBufferSource();
     noise.buffer = buffer;
 
@@ -1032,99 +1184,273 @@ const SoundFX = {
 };
 
 /* ==========================================================================
-   WEAPONS, FIRING & RELOAD LOGIC
+   ARSENAL SELECTION, TABS & COOLDOWN PROGRESS RINGS
    ========================================================================== */
-function selectWeapon(weaponId, playSound) {
-  if (!WEAPONS[weaponId] || state.isReloading) return;
-  state.currentWeapon = weaponId;
-  const w = WEAPONS[weaponId];
+function switchArsenalTab(tabName) {
+  el.arsenalTabs.forEach((t) => t.classList.toggle('active', t.dataset.tab === tabName));
+  el.tabGuns.classList.toggle('hidden', tabName !== 'guns');
+  el.tabThrowables.classList.toggle('hidden', tabName !== 'throwables');
+  el.tabTactical.classList.toggle('hidden', tabName !== 'tactical');
+}
 
-  document.documentElement.style.setProperty('--weapon-color', w.color);
-  el.crosshair.setAttribute('data-weapon', weaponId);
-  el.hudWeaponName.textContent = w.name;
+function selectArsenalItem(kind, id, playSound) {
+  if (state.isReloading) return;
+  stopHoldFire();
 
-  el.weaponButtons.forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.weapon === weaponId);
+  state.selectedKind = kind;
+  state.selectedId = id;
+
+  el.arsenalItems.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.kind === kind && btn.dataset.id === id);
   });
 
-  updateAmmoHud();
-  syncWeaponToFirebase();
-  if (playSound) SoundFX.playReload();
+  if (kind === 'gun' && GUNS[id]) {
+    state.currentGun = id;
+    const g = GUNS[id];
+    document.documentElement.style.setProperty('--weapon-color', g.color);
+    el.crosshair.setAttribute('data-weapon', id);
+    el.railZoomOverlay.classList.toggle('hidden', !g.zoomOverlay);
+    el.hudWeaponName.textContent = g.name;
+    el.btnFireLabel.textContent = g.fireMode === 'tap' ? 'FIRE' : 'HOLD';
+    el.btnReload.classList.remove('hidden');
+    updateAmmoHud();
+    syncWeaponToFirebase();
+    if (playSound) SoundFX.playReload();
+  } else if (kind === 'throwable' && THROWABLES[id]) {
+    const t = THROWABLES[id];
+    document.documentElement.style.setProperty('--weapon-color', t.color);
+    el.railZoomOverlay.classList.add('hidden');
+    el.hudWeaponName.textContent = t.name;
+    el.hudAmmoCount.textContent = `${t.radiusMeters}m RAD`;
+    el.btnFireLabel.textContent = 'THROW';
+    el.btnReload.classList.add('hidden');
+  } else if (kind === 'tactical' && TACTICAL[id]) {
+    const tac = TACTICAL[id];
+    document.documentElement.style.setProperty('--weapon-color', tac.color);
+    el.railZoomOverlay.classList.add('hidden');
+    el.hudWeaponName.textContent = tac.name;
+    el.hudAmmoCount.textContent = id === 'shield' ? '+50 SHD' : '+40 HP';
+    el.btnFireLabel.textContent = 'USE';
+    el.btnReload.classList.add('hidden');
+  }
 }
 
 function updateAmmoHud() {
-  const w = WEAPONS[state.currentWeapon];
-  const current = state.ammo[state.currentWeapon];
-  el.hudAmmoCount.textContent = state.isReloading
-    ? 'RELOADING'
-    : `${current} / ${w.maxAmmo}`;
+  if (state.selectedKind !== 'gun') return;
+  const g = GUNS[state.currentGun];
+  const current = state.ammo[g.id];
+  el.hudAmmoCount.textContent = state.isReloading ? 'RELOADING' : `${current} / ${g.maxAmmo}`;
 }
 
-function fireWeapon() {
-  if (!state.inMatch || state.isDead || state.isReloading) return;
+function setCooldown(itemId, durationMs) {
+  state.cooldowns[itemId] = performance.now() + durationMs;
+}
 
-  const w = WEAPONS[state.currentWeapon];
+function getCooldownRemaining(itemId) {
+  const exp = state.cooldowns[itemId] || 0;
+  return Math.max(0, exp - performance.now());
+}
+
+function startCooldownLoop() {
+  const circumference = 94.25;
+  function tick() {
+    const now = performance.now();
+    el.arsenalItems.forEach((btn) => {
+      if (!btn.classList.contains('has-cooldown')) return;
+      const id = btn.dataset.id;
+      const def = THROWABLES[id] || TACTICAL[id];
+      if (!def) return;
+      const rem = (state.cooldowns[id] || 0) - now;
+      if (rem > 0) {
+        btn.classList.add('on-cooldown');
+        const fg = btn.querySelector('.cd-ring-fg');
+        if (fg) {
+          const frac = Math.min(1, rem / def.cooldownMs);
+          fg.style.strokeDashoffset = String(circumference * (1 - frac));
+        }
+      } else {
+        btn.classList.remove('on-cooldown');
+      }
+    });
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+/* ==========================================================================
+   FIRING, AUTO-SPRAY, ARC BEAM & THROWABLE/TACTICAL USE
+   ========================================================================== */
+function startFireOrUse() {
+  if (!state.inMatch || state.isDead) return;
+
+  if (state.selectedKind === 'throwable') {
+    throwGrenade(state.selectedId);
+    return;
+  }
+  if (state.selectedKind === 'tactical') {
+    activateTactical(state.selectedId);
+    return;
+  }
+
+  // Primary Guns
+  if (state.isEmpJammed) {
+    showHudToast('WEAPONS JAMMED BY EMP!');
+    return;
+  }
+  if (state.isReloading) return;
+
+  const g = GUNS[state.currentGun];
+  state.isHoldingFire = true;
+  el.btnFire.classList.add('holding');
+
+  fireGunOnce();
+
+  if (g.fireMode === 'auto' || g.fireMode === 'beam') {
+    clearInterval(state.autoFireIntervalId);
+    state.autoFireIntervalId = setInterval(() => {
+      if (!state.isHoldingFire || !state.inMatch || state.isDead || state.isEmpJammed || state.isReloading) {
+        stopHoldFire();
+        return;
+      }
+      fireGunOnce();
+    }, g.fireRateMs);
+
+    if (g.fireMode === 'beam') {
+      startArcLightningCanvas();
+    }
+  }
+}
+
+function stopHoldFire() {
+  state.isHoldingFire = false;
+  el.btnFire.classList.remove('holding');
+  clearInterval(state.autoFireIntervalId);
+  state.autoFireIntervalId = null;
+  stopArcLightningCanvas();
+}
+
+function fireGunOnce() {
+  const g = GUNS[state.currentGun];
   const now = performance.now();
-  if (now - state.lastFireTime < w.fireRateMs) return;
+  if (now - state.lastFireTime < g.fireRateMs) return;
 
-  if (state.ammo[w.id] <= 0) {
+  if (state.ammo[g.id] <= 0) {
+    stopHoldFire();
     startReload();
     return;
   }
 
   state.lastFireTime = now;
-  state.ammo[w.id] -= 1;
+  state.ammo[g.id] -= 1;
   updateAmmoHud();
 
-  // Haptic vibration
   if (navigator.vibrate) {
-    navigator.vibrate(w.id === 'rail' ? 60 : 30);
+    navigator.vibrate(g.id === 'rail' || g.id === 'scatter' ? 65 : 22);
   }
 
-  // Audio + Visual Beam + Screen Shake
-  SoundFX.playFire(w.id);
-  triggerLaserVisuals(w);
+  SoundFX.playFire(g.id);
+  if (g.id !== 'arc') {
+    triggerLaserVisuals(g);
+  } else {
+    triggerScreenShake(false);
+  }
 
-  // If a target is currently locked in the Target Lock selector, register hit
   const lockedTargetId = el.targetSelect.value;
   if (lockedTargetId) {
     onTargetHit(lockedTargetId);
   }
 
-  // Auto-reload when ammo hits 0
-  if (state.ammo[w.id] <= 0) {
+  if (state.ammo[g.id] <= 0) {
+    stopHoldFire();
     setTimeout(() => {
-      if (state.inMatch && !state.isDead && state.ammo[w.id] <= 0) {
-        startReload();
-      }
-    }, 180);
+      if (state.inMatch && !state.isDead && state.ammo[g.id] <= 0) startReload();
+    }, 150);
   }
 }
 
-function triggerLaserVisuals(weapon) {
-  el.laserBeam.classList.remove('firing', 'wide');
+function triggerLaserVisuals(gun) {
+  el.laserBeam.classList.remove('firing', 'wide', 'piercing');
   el.muzzleFlash.classList.remove('firing');
-  el.hudViewport.classList.remove('shake');
-
-  // Force reflow so rapid shots retrigger animations cleanly
   void el.laserBeam.offsetWidth;
 
-  if (weapon.wideBeam) {
-    el.laserBeam.classList.add('wide');
-  }
+  if (gun.beamClass) el.laserBeam.classList.add(gun.beamClass);
   el.laserBeam.classList.add('firing');
   el.muzzleFlash.classList.add('firing');
-  el.hudViewport.classList.add('shake');
+  triggerScreenShake(Boolean(gun.heavyShake));
+}
 
-  setTimeout(() => {
-    el.hudViewport.classList.remove('shake');
-  }, 240);
+function triggerScreenShake(heavy) {
+  const cls = heavy ? 'shake-heavy' : 'shake';
+  el.hudViewport.classList.remove('shake', 'shake-heavy');
+  void el.hudViewport.offsetWidth;
+  el.hudViewport.classList.add(cls);
+  setTimeout(() => el.hudViewport.classList.remove(cls), heavy ? 380 : 220);
+}
+
+function startArcLightningCanvas() {
+  const canvas = el.arcLightningCanvas;
+  const ctx = canvas.getContext('2d');
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  resize();
+
+  function renderBolt() {
+    if (!state.isHoldingFire || state.currentGun !== 'arc' || state.isEmpJammed || state.isDead) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      return;
+    }
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const startX = canvas.width / 2;
+    const startY = canvas.height - 150;
+    const endX = canvas.width / 2;
+    const endY = canvas.height / 2;
+    const segments = 14;
+
+    ctx.save();
+    ctx.strokeStyle = '#00aaff';
+    ctx.shadowColor = '#00ccff';
+    ctx.shadowBlur = 18;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    for (let i = 1; i < segments; i++) {
+      const t = i / segments;
+      const jitter = (Math.random() - 0.5) * 34;
+      ctx.lineTo(startX + (endX - startX) * t + jitter, startY + (endY - startY) * t);
+    }
+    ctx.lineTo(endX, endY);
+    ctx.stroke();
+
+    // Inner bright core
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.restore();
+
+    state.arcRafId = requestAnimationFrame(renderBolt);
+  }
+  state.arcRafId = requestAnimationFrame(renderBolt);
+}
+
+function stopArcLightningCanvas() {
+  if (state.arcRafId) {
+    cancelAnimationFrame(state.arcRafId);
+    state.arcRafId = null;
+  }
+  const ctx = el.arcLightningCanvas.getContext('2d');
+  ctx.clearRect(0, 0, el.arcLightningCanvas.width, el.arcLightningCanvas.height);
 }
 
 function startReload() {
-  const w = WEAPONS[state.currentWeapon];
-  if (state.isReloading || state.ammo[w.id] >= w.maxAmmo) return;
+  if (state.selectedKind !== 'gun') return;
+  const g = GUNS[state.currentGun];
+  if (state.isReloading || state.ammo[g.id] >= g.maxAmmo) return;
 
+  stopHoldFire();
   state.isReloading = true;
   el.btnFire.disabled = true;
   el.reloadBarContainer.classList.remove('hidden');
@@ -1134,13 +1460,13 @@ function startReload() {
   const startTime = performance.now();
   function step(now) {
     const elapsed = now - startTime;
-    const pct = Math.min(100, (elapsed / w.reloadMs) * 100);
+    const pct = Math.min(100, (elapsed / g.reloadMs) * 100);
     el.reloadProgressFill.style.width = `${pct}%`;
 
-    if (elapsed < w.reloadMs && state.inMatch) {
+    if (elapsed < g.reloadMs && state.inMatch) {
       state.reloadAnimFrame = requestAnimationFrame(step);
     } else {
-      state.ammo[w.id] = w.maxAmmo;
+      state.ammo[g.id] = g.maxAmmo;
       state.isReloading = false;
       el.btnFire.disabled = false;
       el.reloadBarContainer.classList.add('hidden');
@@ -1149,6 +1475,230 @@ function startReload() {
     }
   }
   state.reloadAnimFrame = requestAnimationFrame(step);
+}
+
+/* ==========================================================================
+   THROWABLES (GPS BLAST RADIUS + FIREBASE EVENTS) & TACTICAL GEAR
+   ========================================================================== */
+async function throwGrenade(type) {
+  const def = THROWABLES[type];
+  if (!def) return;
+
+  const rem = getCooldownRemaining(type);
+  if (rem > 0) {
+    showHudToast(`${def.name} cooling down (${Math.ceil(rem / 1000)}s)`);
+    return;
+  }
+
+  if (state.location.lat == null || state.location.lng == null) {
+    showHudToast('GPS not locked yet — enable GPS or Mock GPS');
+    return;
+  }
+
+  setCooldown(type, def.cooldownMs);
+  if (navigator.vibrate) navigator.vibrate(45);
+
+  // Determine detonation origin (at locked target if chosen, or at self/test offset)
+  let originLat = state.location.lat;
+  let originLng = state.location.lng;
+
+  const lockedId = el.targetSelect.value;
+  const combined = getAllCombinedTargets();
+  if (lockedId && combined[lockedId] && combined[lockedId].location && combined[lockedId].location.lat != null) {
+    originLat = combined[lockedId].location.lat;
+    originLng = combined[lockedId].location.lng;
+  } else if (state.friendlyFireTest) {
+    const testMeters = Number(el.selfTestRange.value || 2);
+    originLat = offsetLatMeters(state.location.lat, testMeters);
+  }
+
+  const eventPayload = {
+    type,
+    senderId: state.playerId,
+    senderName: state.playerName || 'Operator',
+    radiusMeters: def.radiusMeters,
+    origin: { lat: originLat, lng: originLng },
+    createdAt: state.firebaseReady && !state.isSoloTest
+      ? firebase.database.ServerValue.TIMESTAMP
+      : Date.now()
+  };
+
+  showHudToast(`THREW ${def.name}!`);
+
+  if (state.roomEventsRef && !state.isSoloTest) {
+    try {
+      const pushed = await state.roomEventsRef.push(eventPayload);
+      if (state.friendlyFireTest) {
+        // Also simulate local evaluation immediately if self-test is enabled
+        handleIncomingEvent(pushed.key, { ...eventPayload, createdAt: Date.now() }, true);
+      }
+    } catch (err) {
+      console.warn('Failed to push throwable event:', err);
+    }
+  } else {
+    // Offline Solo Test Mode
+    const localId = 'local_' + Date.now() + '_' + Math.random();
+    handleIncomingEvent(localId, eventPayload, state.friendlyFireTest);
+  }
+}
+
+function handleIncomingEvent(eventId, event, allowSelf = false) {
+  if (!event || !event.origin || state.processedEventIds.has(eventId)) return;
+
+  // Ignore events older than 5 seconds
+  const ageMs = Date.now() - (event.createdAt || Date.now());
+  if (ageMs > 5000) return;
+
+  state.processedEventIds.add(eventId);
+
+  // Draw radar shockwave ring regardless of whether we are inside the blast radius
+  addRadarShockwave(event.type, event.origin, event.radiusMeters);
+
+  // Ignore our own throwable unless Friendly Fire / Self-Test is toggled ON
+  if (event.senderId === state.playerId && !allowSelf && !state.friendlyFireTest) {
+    return;
+  }
+
+  if (state.location.lat == null || state.location.lng == null) return;
+
+  const distance = haversineDistance(
+    state.location.lat,
+    state.location.lng,
+    event.origin.lat,
+    event.origin.lng
+  );
+  const roundedDist = Math.round(distance);
+  const def = THROWABLES[event.type];
+  if (!def) return;
+
+  if (distance > (event.radiusMeters || def.radiusMeters)) {
+    showHudToast(`${def.name} detonated ${roundedDist}m away (Safe)`);
+    return;
+  }
+
+  // Inside blast radius -> trigger throwable effect!
+  if (event.type === 'smoke') {
+    triggerSmokeEffect();
+    showHudToast(`IN SMOKE CLOUD (${roundedDist}m)!`);
+  } else if (event.type === 'flashbang') {
+    triggerFlashbangEffect();
+    showHudToast(`FLASHBANGED (${roundedDist}m)!`);
+  } else if (event.type === 'emp') {
+    triggerEmpEffect();
+    showHudToast(`EMP HIT (${roundedDist}m)! JAMMED 5s`);
+  } else if (event.type === 'frag') {
+    const fragDmg = distance <= 5 ? 50 : 25;
+    triggerFragEffect(fragDmg, event.senderName, roundedDist);
+  }
+}
+
+function triggerSmokeEffect() {
+  clearTimeout(state.smokeTimerId);
+  SoundFX.playSmokeHiss();
+  el.smokeOverlay.classList.remove('hidden');
+  state.smokeTimerId = setTimeout(() => {
+    el.smokeOverlay.classList.add('hidden');
+  }, THROWABLES.smoke.durationMs);
+}
+
+function triggerFlashbangEffect() {
+  clearTimeout(state.flashTimerId);
+  SoundFX.playFlashbangRing();
+  el.flashbangOverlay.classList.remove('hidden');
+  // Restart animation cleanly
+  el.flashbangOverlay.style.animation = 'none';
+  void el.flashbangOverlay.offsetWidth;
+  el.flashbangOverlay.style.animation = '';
+  state.flashTimerId = setTimeout(() => {
+    el.flashbangOverlay.classList.add('hidden');
+  }, THROWABLES.flashbang.durationMs);
+}
+
+function triggerEmpEffect() {
+  clearTimeout(state.empTimerId);
+  stopHoldFire();
+  SoundFX.playEmpZap();
+  if (navigator.vibrate) navigator.vibrate([90, 50, 90]);
+
+  state.isEmpJammed = true;
+  el.empOverlay.classList.remove('hidden');
+  el.radarEmpStatic.classList.remove('hidden');
+  el.crosshair.classList.add('jammed');
+
+  state.empTimerId = setTimeout(() => {
+    state.isEmpJammed = false;
+    el.empOverlay.classList.add('hidden');
+    el.radarEmpStatic.classList.add('hidden');
+    el.crosshair.classList.remove('jammed');
+    showHudToast('SYSTEMS RESTORED');
+  }, THROWABLES.emp.durationMs);
+}
+
+function triggerFragEffect(damage, senderName, distMeters) {
+  SoundFX.playFragExplosion();
+  if (navigator.vibrate) navigator.vibrate([180, 60, 220]);
+
+  el.fragBurstOverlay.classList.remove('hidden');
+  setTimeout(() => el.fragBurstOverlay.classList.add('hidden'), 750);
+
+  applyDamageLocallyAndSync(damage, `${senderName || 'Opponent'} (Frag ${distMeters}m)`);
+}
+
+function activateTactical(id) {
+  const def = TACTICAL[id];
+  if (!def) return;
+
+  const rem = getCooldownRemaining(id);
+  if (rem > 0) {
+    showHudToast(`${def.name} cooling down (${Math.ceil(rem / 1000)}s)`);
+    return;
+  }
+
+  setCooldown(id, def.cooldownMs);
+
+  if (id === 'shield') {
+    clearTimeout(state.shieldTimerId);
+    SoundFX.playShieldHum();
+    state.shield = def.maxShield;
+    updateVitalsUI();
+    el.shieldOverlay.classList.remove('hidden');
+    syncVitalsToFirebase();
+    showHudToast('ENERGY SHIELD ACTIVE (+50)');
+
+    state.shieldTimerId = setTimeout(() => {
+      state.shield = 0;
+      updateVitalsUI();
+      el.shieldOverlay.classList.add('hidden');
+      syncVitalsToFirebase();
+    }, def.durationMs);
+  } else if (id === 'medkit') {
+    clearInterval(state.medkitIntervalId);
+    clearTimeout(state.medkitTimerId);
+    SoundFX.playMedkitChime();
+    el.medkitOverlay.classList.remove('hidden');
+    showHudToast('NANO MEDKIT ACTIVE (+40 HP)');
+
+    let ticks = 0;
+    const totalTicks = 6;
+    const healPerTick = Math.ceil(def.healAmount / totalTicks);
+    state.medkitIntervalId = setInterval(() => {
+      ticks += 1;
+      if (!state.isDead && state.inMatch) {
+        state.hp = Math.min(state.maxHp, state.hp + healPerTick);
+        updateVitalsUI();
+        syncVitalsToFirebase();
+      }
+      if (ticks >= totalTicks) {
+        clearInterval(state.medkitIntervalId);
+        el.medkitOverlay.classList.add('hidden');
+      }
+    }, 500);
+
+    state.medkitTimerId = setTimeout(() => {
+      clearInterval(state.medkitIntervalId);
+      el.medkitOverlay.classList.add('hidden');
+    }, def.durationMs + 200);
+  }
 }
 
 /* ==========================================================================
@@ -1169,7 +1719,7 @@ function getValidatedPlayerName() {
 async function createRoom() {
   clearLobbyError();
   if (!state.firebaseReady) {
-    showLobbyError('Firebase is not configured yet. Paste your keys in app.js or use "Launch Offline Test Arena".');
+    showLobbyError('Firebase is not configured yet. Paste your keys in app.js or use Offline Test Arena.');
     return;
   }
   const name = getValidatedPlayerName();
@@ -1199,7 +1749,7 @@ async function createRoom() {
 async function joinRoom() {
   clearLobbyError();
   if (!state.firebaseReady) {
-    showLobbyError('Firebase is not configured yet. Paste your keys in app.js or use "Launch Offline Test Arena".');
+    showLobbyError('Firebase is not configured yet. Paste your keys in app.js or use Offline Test Arena.');
     return;
   }
   const name = getValidatedPlayerName();
@@ -1226,7 +1776,6 @@ async function joinRoom() {
     await registerPlayerInRoom(code);
     attachRoomListeners(code);
 
-    // Instant join if match is already active
     if (meta.status === 'active') {
       enterGameHud();
     } else {
@@ -1240,18 +1789,20 @@ async function joinRoom() {
 
 async function registerPlayerInRoom(code) {
   state.hp = 100;
+  state.shield = 0;
   state.score = 0;
   state.isDead = false;
 
   const playerRef = state.db.ref(`rooms/${code}/players/${state.playerId}`);
   state.selfPlayerRef = playerRef;
 
-  const payload = {
+  await playerRef.set({
     name: state.playerName,
     hp: state.hp,
     maxHp: state.maxHp,
+    shield: state.shield,
     score: state.score,
-    weapon: state.currentWeapon,
+    weapon: state.currentGun,
     lastHitBy: '',
     location: {
       lat: state.location.lat,
@@ -1260,9 +1811,8 @@ async function registerPlayerInRoom(code) {
       heading: state.location.heading || 0
     },
     updatedAt: firebase.database.ServerValue.TIMESTAMP
-  };
+  });
 
-  await playerRef.set(payload);
   playerRef.onDisconnect().remove();
 }
 
@@ -1271,16 +1821,14 @@ function attachRoomListeners(code) {
 
   state.roomMetaRef = state.db.ref(`rooms/${code}/meta`);
   state.roomPlayersRef = state.db.ref(`rooms/${code}/players`);
+  state.roomEventsRef = state.db.ref(`rooms/${code}/events`);
 
   state.roomMetaRef.on('value', (snap) => {
     const meta = snap.val();
     if (!meta) return;
     state.isHost = meta.hostId === state.playerId;
     updateLobbyHostControls();
-
-    if (meta.status === 'active' && !state.inMatch) {
-      enterGameHud();
-    }
+    if (meta.status === 'active' && !state.inMatch) enterGameHud();
   });
 
   state.roomPlayersRef.on('value', (snap) => {
@@ -1289,29 +1837,26 @@ function attachRoomListeners(code) {
 
     const me = players[state.playerId];
     if (me && state.inMatch) {
-      handleSelfHpSync(me.hp, me.lastHitBy);
-      if (typeof me.score === 'number') {
-        state.score = me.score;
-      }
+      handleSelfVitalsSync(me.hp, me.shield, me.lastHitBy);
+      if (typeof me.score === 'number') state.score = me.score;
     }
 
     renderLobbyPlayersList();
     refreshTargetDropdown();
-    if (!el.leaderboardModal.classList.contains('hidden')) {
-      renderLeaderboard();
-    }
+    if (!el.leaderboardModal.classList.contains('hidden')) renderLeaderboard();
+  });
+
+  // Listen for throwable detonation events via child_added
+  state.roomEventsRef.limitToLast(15).on('child_added', (snap) => {
+    if (!state.inMatch) return;
+    handleIncomingEvent(snap.key, snap.val(), false);
   });
 }
 
 function detachRoomListeners() {
-  if (state.roomMetaRef) {
-    state.roomMetaRef.off();
-    state.roomMetaRef = null;
-  }
-  if (state.roomPlayersRef) {
-    state.roomPlayersRef.off();
-    state.roomPlayersRef = null;
-  }
+  if (state.roomMetaRef) { state.roomMetaRef.off(); state.roomMetaRef = null; }
+  if (state.roomPlayersRef) { state.roomPlayersRef.off(); state.roomPlayersRef = null; }
+  if (state.roomEventsRef) { state.roomEventsRef.off(); state.roomEventsRef = null; }
 }
 
 function showLobbyRosterUI(code) {
@@ -1359,33 +1904,34 @@ function launchSoloTestArena() {
   state.isSoloTest = true;
   state.isHost = true;
   state.hp = 100;
+  state.shield = 0;
   state.score = 0;
   state.players = {
     [state.playerId]: {
       name: state.playerName,
       hp: 100,
       maxHp: 100,
+      shield: 0,
       score: 0,
-      weapon: state.currentWeapon,
+      weapon: state.currentGun,
       location: state.location
     }
   };
-  if (!state.mockGpsEnabled) {
-    setMockGpsMode(true);
-  }
+  if (!state.mockGpsEnabled) setMockGpsMode(true);
+  if (!state.friendlyFireTest) setFriendlyFireMode(true);
   enterGameHud();
 }
 
 async function leaveRoom() {
   state.inMatch = false;
+  stopHoldFire();
   clearRespawnTimer();
+  clearAllStatusEffects();
   el.screenEliminated.classList.add('hidden');
   el.leaderboardModal.classList.add('hidden');
 
   if (state.selfPlayerRef) {
-    try {
-      await state.selfPlayerRef.remove();
-    } catch (_) {}
+    try { await state.selfPlayerRef.remove(); } catch (_) {}
     state.selfPlayerRef = null;
   }
 
@@ -1403,19 +1949,15 @@ function enterGameHud() {
   state.inMatch = true;
   state.isDead = false;
   state.hp = 100;
+  state.shield = 0;
   el.hudRoomBadge.textContent = `#${state.roomCode || 'TEST'}`;
-  updateHpBar(100);
+  updateVitalsUI();
   updateAmmoHud();
   refreshTargetDropdown();
   showScreen('game');
 
-  // Auto-request camera/GPS if still on Standby
-  if (state.cameraStatus === 'Standby') {
-    requestCamera();
-  }
-  if (state.gpsStatus === 'Standby' && !state.mockGpsEnabled) {
-    requestGps();
-  }
+  if (state.cameraStatus === 'Standby') requestCamera();
+  if (state.gpsStatus === 'Standby' && !state.mockGpsEnabled) requestGps();
 }
 
 function syncLocationToFirebase() {
@@ -1431,53 +1973,63 @@ function syncLocationToFirebase() {
 
 function syncWeaponToFirebase() {
   if (!state.selfPlayerRef || !state.roomCode || state.isSoloTest) return;
-  state.selfPlayerRef.child('weapon').set(state.currentWeapon).catch(() => {});
+  state.selfPlayerRef.child('weapon').set(state.currentGun).catch(() => {});
+}
+
+function syncVitalsToFirebase() {
+  if (!state.selfPlayerRef || !state.roomCode || state.isSoloTest) return;
+  state.selfPlayerRef.update({
+    hp: state.hp,
+    shield: state.shield,
+    updatedAt: firebase.database.ServerValue.TIMESTAMP
+  }).catch(() => {});
 }
 
 /* ==========================================================================
-   COMBAT SYNC, DAMAGE LISTENER & ELIMINATION / RESPAWN
+   COMBAT DAMAGE, SHIELD ABSORPTION & ELIMINATION / RESPAWN
    ========================================================================== */
+function computeShieldedDamage(currentHp, currentShield, dmg) {
+  const absorbed = Math.min(currentShield || 0, dmg);
+  const nextShield = Math.max(0, (currentShield || 0) - absorbed);
+  const remainingDmg = dmg - absorbed;
+  const nextHp = Math.max(0, (currentHp || 100) - remainingDmg);
+  return { nextHp, nextShield };
+}
 
 /**
  * Clean hook ready for future QR / ArUco marker detection.
- * Calling onTargetHit(targetPlayerId) applies current weapon damage to the target
- * in Firebase Realtime Database (or to Mock Drones in Test Mode) and updates score.
+ * Applies current gun's damage (shield absorbed first) to `targetPlayerId`.
  */
 async function onTargetHit(targetPlayerId) {
-  if (!state.inMatch || state.isDead || !targetPlayerId || targetPlayerId === state.playerId) {
-    return;
-  }
+  if (!state.inMatch || state.isDead || !targetPlayerId || targetPlayerId === state.playerId) return;
 
-  const weapon = WEAPONS[state.currentWeapon];
-  const dmg = weapon.damage;
+  const gun = GUNS[state.currentGun];
+  const dmg = gun.damage;
 
-  // Hit confirmation visuals & audio
   SoundFX.playHitConfirm();
   el.hitmarker.classList.remove('active');
   void el.hitmarker.offsetWidth;
   el.hitmarker.classList.add('active');
 
-  // Handle Mock Target in Solo / Mock GPS Test Mode
   if (state.mockTargets[targetPlayerId]) {
     const mock = state.mockTargets[targetPlayerId];
-    mock.hp = Math.max(0, mock.hp - dmg);
+    const res = computeShieldedDamage(mock.hp, mock.shield, dmg);
+    mock.hp = res.nextHp;
+    mock.shield = res.nextShield;
     state.score += dmg;
-    showHudToast(`HIT ${mock.name} (-${dmg} HP)`);
+    showHudToast(`HIT ${mock.name} (-${dmg})`);
 
     if (mock.hp === 0) {
       state.score += 50;
       showHudToast(`ELIMINATED ${mock.name} (+50 BONUS)`);
       setTimeout(() => {
-        if (state.mockTargets[targetPlayerId]) {
-          state.mockTargets[targetPlayerId].hp = 100;
-        }
+        if (state.mockTargets[targetPlayerId]) state.mockTargets[targetPlayerId].hp = 100;
       }, 5000);
     }
     refreshTargetDropdown();
     return;
   }
 
-  // Real-time Firebase transaction on target player
   if (!state.db || !state.roomCode) return;
 
   const targetRef = state.db.ref(`rooms/${state.roomCode}/players/${targetPlayerId}`);
@@ -1488,11 +2040,12 @@ async function onTargetHit(targetPlayerId) {
     const result = await targetRef.transaction((current) => {
       if (!current || current.hp <= 0) return current;
       targetName = current.name || 'Target';
-      const nextHp = Math.max(0, (current.hp || 100) - dmg);
+      const { nextHp, nextShield } = computeShieldedDamage(current.hp, current.shield, dmg);
       if (nextHp === 0) eliminatedTarget = true;
       return {
         ...current,
         hp: nextHp,
+        shield: nextShield,
         lastHitBy: state.playerName || 'Opponent',
         updatedAt: Date.now()
       };
@@ -1504,28 +2057,49 @@ async function onTargetHit(targetPlayerId) {
       if (state.selfPlayerRef) {
         state.selfPlayerRef.child('score').transaction((s) => (s || 0) + points);
       }
-      showHudToast(
-        eliminatedTarget
-          ? `ELIMINATED ${targetName}! (+${points})`
-          : `HIT ${targetName} (-${dmg} HP)`
-      );
+      showHudToast(eliminatedTarget ? `ELIMINATED ${targetName}! (+${points})` : `HIT ${targetName} (-${dmg})`);
     }
   } catch (err) {
     console.warn('Hit sync error:', err);
   }
 }
 
-// Expose cleanly on window for future QR/ArUco computer vision modules
 window.onTargetHit = onTargetHit;
 
-function handleSelfHpSync(newHp, lastHitBy) {
+function applyDamageLocallyAndSync(dmg, sourceLabel) {
+  if (state.isDead) return;
+  const { nextHp, nextShield } = computeShieldedDamage(state.hp, state.shield, dmg);
+  state.hp = nextHp;
+  state.shield = nextShield;
+  updateVitalsUI();
+  if (state.shield === 0) el.shieldOverlay.classList.add('hidden');
+
+  triggerDamageFeedback(sourceLabel);
+  if (state.selfPlayerRef && !state.isSoloTest) {
+    state.selfPlayerRef.update({
+      hp: state.hp,
+      shield: state.shield,
+      lastHitBy: sourceLabel,
+      updatedAt: firebase.database.ServerValue.TIMESTAMP
+    }).catch(() => {});
+  }
+  if (state.hp <= 0) triggerElimination(sourceLabel);
+}
+
+function handleSelfVitalsSync(newHp, newShield, lastHitBy) {
   if (typeof newHp !== 'number') return;
 
   const prevHp = state.hp;
+  const prevShield = state.shield;
   state.hp = Math.max(0, Math.min(state.maxHp, newHp));
-  updateHpBar(state.hp);
+  if (typeof newShield === 'number') {
+    state.shield = Math.max(0, Math.min(state.maxShield, newShield));
+  }
+  updateVitalsUI();
 
-  if (newHp < prevHp && !state.isDead) {
+  if (state.shield === 0) el.shieldOverlay.classList.add('hidden');
+
+  if ((state.hp < prevHp || state.shield < prevShield) && !state.isDead) {
     triggerDamageFeedback(lastHitBy);
   }
 
@@ -1534,43 +2108,36 @@ function handleSelfHpSync(newHp, lastHitBy) {
   }
 }
 
-function updateHpBar(hp) {
-  const pct = Math.max(0, Math.min(100, (hp / state.maxHp) * 100));
-  el.hpValue.textContent = String(hp);
-  el.hpFill.style.width = `${pct}%`;
+function updateVitalsUI() {
+  const hpPct = Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100));
+  el.hpValue.textContent = String(state.hp);
+  el.hpFill.style.width = `${hpPct}%`;
 
-  if (pct > 55) {
-    el.hpFill.style.background = 'linear-gradient(90deg, #00ffcc, #00ff88)';
-  } else if (pct > 25) {
-    el.hpFill.style.background = 'linear-gradient(90deg, #ffdd00, #ff8800)';
-  } else {
-    el.hpFill.style.background = 'linear-gradient(90deg, #ff0055, #ff2a55)';
-  }
+  if (hpPct > 55) el.hpFill.style.background = 'linear-gradient(90deg, #00ffcc, #00ff66)';
+  else if (hpPct > 25) el.hpFill.style.background = 'linear-gradient(90deg, #ffdd00, #ff8800)';
+  else el.hpFill.style.background = 'linear-gradient(90deg, #ff0055, #ff2a55)';
+
+  const shdPct = Math.max(0, Math.min(100, (state.shield / state.maxShield) * 100));
+  el.shieldValue.textContent = String(state.shield);
+  el.shieldFill.style.width = `${shdPct}%`;
 }
 
 function triggerDamageFeedback(attackerName) {
   SoundFX.playDamageAlert();
-  if (navigator.vibrate) {
-    navigator.vibrate([120, 40, 160]);
-  }
+  if (navigator.vibrate) navigator.vibrate([120, 40, 160]);
 
   el.damageVignette.classList.remove('hit');
-  el.hudViewport.classList.remove('shake-heavy');
   void el.damageVignette.offsetWidth;
   el.damageVignette.classList.add('hit');
-  el.hudViewport.classList.add('shake-heavy');
+  triggerScreenShake(true);
 
-  setTimeout(() => {
-    el.hudViewport.classList.remove('shake-heavy');
-  }, 380);
-
-  if (attackerName) {
-    showHudToast(`HIT BY ${attackerName.toUpperCase()}!`);
-  }
+  if (attackerName) showHudToast(`HIT BY ${attackerName.toUpperCase()}!`);
 }
 
 function triggerElimination(attackerName) {
   state.isDead = true;
+  stopHoldFire();
+  clearAllStatusEffects();
   el.btnFire.disabled = true;
   el.eliminatedByText.textContent = attackerName
     ? `ELIMINATED BY ${attackerName.toUpperCase()}`
@@ -1598,21 +2165,40 @@ function clearRespawnTimer() {
   }
 }
 
+function clearAllStatusEffects() {
+  clearTimeout(state.smokeTimerId);
+  clearTimeout(state.flashTimerId);
+  clearTimeout(state.empTimerId);
+  clearTimeout(state.shieldTimerId);
+  clearInterval(state.medkitIntervalId);
+  clearTimeout(state.medkitTimerId);
+
+  state.isEmpJammed = false;
+  el.smokeOverlay.classList.add('hidden');
+  el.flashbangOverlay.classList.add('hidden');
+  el.empOverlay.classList.add('hidden');
+  el.radarEmpStatic.classList.add('hidden');
+  el.shieldOverlay.classList.add('hidden');
+  el.medkitOverlay.classList.add('hidden');
+  el.crosshair.classList.remove('jammed');
+}
+
 async function respawnPlayer() {
   state.isDead = false;
   state.hp = 100;
+  state.shield = 0;
   el.btnFire.disabled = false;
   el.screenEliminated.classList.add('hidden');
-  updateHpBar(100);
+  updateVitalsUI();
 
-  // Refill current weapon on respawn
-  state.ammo[state.currentWeapon] = WEAPONS[state.currentWeapon].maxAmmo;
+  state.ammo[state.currentGun] = GUNS[state.currentGun].maxAmmo;
   updateAmmoHud();
 
   if (state.selfPlayerRef && !state.isSoloTest) {
     try {
       await state.selfPlayerRef.update({
         hp: 100,
+        shield: 0,
         lastHitBy: '',
         updatedAt: firebase.database.ServerValue.TIMESTAMP
       });
@@ -1632,14 +2218,8 @@ function refreshTargetDropdown() {
   Object.entries(combined).forEach(([id, p]) => {
     if (id === state.playerId) return;
     let distTag = '';
-    if (
-      state.location.lat != null &&
-      p.location &&
-      p.location.lat != null
-    ) {
-      const m = Math.round(
-        haversineDistance(state.location.lat, state.location.lng, p.location.lat, p.location.lng)
-      );
+    if (state.location.lat != null && p.location && p.location.lat != null) {
+      const m = Math.round(haversineDistance(state.location.lat, state.location.lng, p.location.lat, p.location.lng));
       distTag = ` · ${m}m`;
     }
     options.push(
@@ -1662,15 +2242,8 @@ function renderLeaderboard() {
     const isMe = id === state.playerId;
     const scoreVal = isMe ? state.score : (p.score || 0);
     let distStr = '--';
-    if (
-      !isMe &&
-      state.location.lat != null &&
-      p.location &&
-      p.location.lat != null
-    ) {
-      distStr = `${Math.round(
-        haversineDistance(state.location.lat, state.location.lng, p.location.lat, p.location.lng)
-      )}m`;
+    if (!isMe && state.location.lat != null && p.location && p.location.lat != null) {
+      distStr = `${Math.round(haversineDistance(state.location.lat, state.location.lng, p.location.lat, p.location.lng))}m`;
     }
 
     const li = document.createElement('li');
@@ -1679,7 +2252,7 @@ function renderLeaderboard() {
       <div>
         <strong>#${index + 1} ${escapeHtml(p.name || 'Operator')}${isMe ? ' (YOU)' : ''}</strong>
         <div style="font-size:0.65rem;color:var(--text-muted)">
-          HP: ${p.hp ?? 100} · DIST: ${distStr}
+          HP: ${p.hp ?? 100} · SHD: ${p.shield ?? 0} · DIST: ${distStr}
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;">

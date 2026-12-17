@@ -6,6 +6,7 @@
       ".firebaserc",
       "database.rules.json",
       ".gitignore",
+      ".git/**",
       "**/.*",
       "**/node_modules/**"
     ]

@@ -21,7 +21,7 @@
     <div class="lobby-bg-grid" aria-hidden="true"></div>
     <div class="lobby-container">
       <header class="brand-header">
-        <div class="brand-badge">SYSTEM // v1.0 AR COMBAT</div>
+        <div class="brand-badge">SYSTEM // v2.0 AR TACTICAL</div>
         <h1 class="brand-title">
           <span class="neon-cyan">KALI</span> <span class="neon-pink">AR</span>
         </h1>
@@ -30,12 +30,12 @@
 
       <!-- HTTPS Security Warning (shown on non-localhost http://) -->
       <div id="https-warning" class="alert-banner alert-warning hidden" role="alert">
-        <strong>HTTPS Required:</strong> Camera and GPS are blocked by mobile browsers over plain <code>http://</code>. Deploy via HTTPS (e.g., Firebase Hosting, Netlify, GitHub Pages) or use <code>localhost</code>.
+        <strong>HTTPS Required:</strong> Camera and GPS are blocked by mobile browsers over plain <code>http://</code>. Deploy via HTTPS (Firebase Hosting, Netlify, GitHub Pages) or use <code>localhost</code>.
       </div>
 
       <!-- Firebase Placeholder Config Warning -->
       <div id="firebase-warning" class="alert-banner alert-info hidden" role="status">
-        <strong>Firebase Setup Needed:</strong> Paste your Firebase keys in <code>app.js</code> (<code>firebaseConfig</code>) to enable online multiplayer. You can still test Camera, GPS Radar, Weapons &amp; Audio via <strong>Test Arena</strong> below.
+        <strong>Firebase Setup Needed:</strong> Paste your Firebase keys in <code>app.js</code> (<code>firebaseConfig</code>) to enable online multiplayer. You can still test Camera, GPS Radar, Arsenal &amp; Audio via <strong>Offline Test Arena</strong> below.
       </div>
 
       <!-- Inline Error Message -->
@@ -71,13 +71,18 @@
           </div>
 
           <label class="toggle-row" for="toggle-mock-gps-lobby">
-            <span>Mock GPS (Test Mode)</span>
+            <span>Mock GPS (Indoor/Desktop Radar)</span>
             <input id="toggle-mock-gps-lobby" type="checkbox" class="cyber-switch" />
+          </label>
+
+          <label class="toggle-row" for="toggle-friendly-fire-lobby">
+            <span>Friendly Fire / Self-Test (Grenades)</span>
+            <input id="toggle-friendly-fire-lobby" type="checkbox" class="cyber-switch" />
           </label>
         </div>
       </div>
 
-      <!-- Room Entry Controls (shown before joining a room) -->
+      <!-- Room Entry Controls -->
       <div id="room-entry-panel" class="glass-card">
         <button id="btn-create-room" type="button" class="btn btn-pink btn-full">
           CREATE ROOM
@@ -105,7 +110,7 @@
         </button>
       </div>
 
-      <!-- Active Lobby Roster (shown after Create/Join before match start) -->
+      <!-- Active Lobby Roster -->
       <div id="room-lobby-panel" class="glass-card hidden">
         <div class="room-header-row">
           <div>
@@ -142,37 +147,77 @@
        SCREEN 2: AR GAME HUD
        ========================================================= -->
   <section id="screen-game" class="screen" aria-label="Kali AR Game HUD">
-    <!-- Fallback animated cyber-grid when camera is unavailable/denied -->
+    <!-- Cyber-Grid Fallback Background -->
     <div id="cyber-grid-fallback" class="cyber-grid-fallback" aria-hidden="true">
       <div class="cyber-horizon"></div>
       <div class="cyber-grid-plane"></div>
       <div id="camera-fallback-tag" class="camera-fallback-tag">CYBER-GRID FALLBACK // NO CAMERA STREAM</div>
     </div>
 
-    <!-- Live Rear/Front Camera Feed -->
+    <!-- Live Camera Feed -->
     <video id="ar-camera" autoplay playsinline muted></video>
 
-    <!-- Visual Combat FX Overlays -->
+    <!-- Visual Combat & Status FX Layers -->
     <div id="laser-fx-layer" class="laser-fx-layer" aria-hidden="true">
       <div id="laser-beam" class="laser-beam"></div>
       <div id="muzzle-flash" class="muzzle-flash"></div>
+      <canvas id="arc-lightning-canvas" class="arc-lightning-canvas"></canvas>
     </div>
+
+    <div id="rail-zoom-overlay" class="rail-zoom-overlay hidden" aria-hidden="true">
+      <div class="rail-scope-ring"></div>
+      <div class="rail-zoom-tag">OPTIC ZOOM // 4.0x</div>
+    </div>
+
+    <div id="smoke-overlay" class="fx-overlay smoke-overlay hidden" aria-hidden="true">
+      <div class="smoke-cloud smoke-1"></div>
+      <div class="smoke-cloud smoke-2"></div>
+      <div class="smoke-cloud smoke-3"></div>
+      <div class="fx-status-label">OPTICAL OBSCURATION // SMOKE</div>
+    </div>
+
+    <div id="flashbang-overlay" class="fx-overlay flashbang-overlay hidden" aria-hidden="true"></div>
+
+    <div id="emp-overlay" class="fx-overlay emp-overlay hidden" aria-hidden="true">
+      <div class="emp-static-lines"></div>
+      <div class="fx-status-label emp-label">EMP JAMMED // SYSTEMS OFFLINE</div>
+    </div>
+
+    <div id="frag-burst-overlay" class="fx-overlay frag-burst-overlay hidden" aria-hidden="true"></div>
+
+    <div id="shield-overlay" class="fx-overlay shield-overlay hidden" aria-hidden="true">
+      <div class="shield-hex-grid"></div>
+      <div class="shield-badge-tag">ENERGY SHIELD ACTIVE</div>
+    </div>
+
+    <div id="medkit-overlay" class="fx-overlay medkit-overlay hidden" aria-hidden="true">
+      <div class="medkit-pulse-ring"></div>
+      <div class="medkit-badge-tag">NANO MEDKIT // +40 HP</div>
+    </div>
+
     <div id="damage-vignette" class="damage-vignette" aria-hidden="true"></div>
     <div id="hitmarker" class="hitmarker" aria-hidden="true">
       <span></span><span></span><span></span><span></span>
     </div>
 
-    <!-- HUD Wrapper (receives screen-shake class) -->
+    <!-- HUD Viewport -->
     <div id="hud-viewport" class="hud-viewport">
-      <!-- Top Bar -->
+      <!-- Top Bar: HP, Shield, Weapon/Ammo, Room & Controls -->
       <header class="hud-top-bar glass-panel">
-        <div class="hp-block">
-          <div class="hp-label-row">
-            <span>HP</span>
-            <span id="hp-value">100</span>
+        <div class="vitals-block">
+          <div class="vital-row">
+            <span class="vital-tag">HP</span>
+            <div class="vital-track">
+              <div id="hp-fill" class="hp-fill" style="width: 100%;"></div>
+            </div>
+            <span id="hp-value" class="vital-num">100</span>
           </div>
-          <div class="hp-track">
-            <div id="hp-fill" class="hp-fill" style="width: 100%;"></div>
+          <div class="vital-row">
+            <span class="vital-tag shield-tag">SHD</span>
+            <div class="vital-track">
+              <div id="shield-fill" class="shield-fill" style="width: 0%;"></div>
+            </div>
+            <span id="shield-value" class="vital-num">0</span>
           </div>
         </div>
 
@@ -185,24 +230,25 @@
           <button id="hud-room-badge" type="button" class="hud-chip" title="Tap to copy room code">
             #TEST
           </button>
-          <button id="btn-switch-camera" type="button" class="hud-icon-btn" title="Switch Camera" aria-label="Switch Camera">
+          <button id="btn-switch-camera" type="button" class="hud-icon-btn" title="Switch Camera">
             CAM
           </button>
-          <button id="btn-toggle-leaderboard" type="button" class="hud-icon-btn" title="Scoreboard" aria-label="Scoreboard">
+          <button id="btn-toggle-leaderboard" type="button" class="hud-icon-btn" title="Scoreboard">
             SCORE
           </button>
-          <button id="btn-exit-match" type="button" class="hud-icon-btn hud-icon-danger" title="Exit to Lobby" aria-label="Exit to Lobby">
+          <button id="btn-exit-match" type="button" class="hud-icon-btn hud-icon-danger" title="Exit">
             EXIT
           </button>
         </div>
       </header>
 
-      <!-- Middle HUD Row: Top-Left Radar + Top-Right Target Lock / Test Panel -->
+      <!-- Upper HUD Row: Radar + Target Lock / Self-Test Controls -->
       <div class="hud-upper-row">
         <!-- Top-Left GPS Mini-Radar -->
         <div class="radar-widget glass-panel">
           <div class="radar-canvas-wrap">
-            <canvas id="gps-radar" width="140" height="140"></canvas>
+            <canvas id="gps-radar" width="144" height="144"></canvas>
+            <div id="radar-emp-static" class="radar-emp-static hidden">EMP JAM</div>
           </div>
           <div class="radar-meta-row">
             <span id="radar-gps-dot" class="gps-dot gps-searching" title="GPS Status"></span>
@@ -214,19 +260,27 @@
           </button>
         </div>
 
-        <!-- Top-Right Target Lock & Hit Test Hook -->
+        <!-- Top-Right Target Lock & Throwable Self-Test Panel -->
         <div class="target-panel glass-panel">
-          <div class="target-panel-title">TARGET LOCK</div>
+          <div class="target-panel-title">TARGET &amp; TEST</div>
           <select id="target-select" class="target-select" aria-label="Select target player">
             <option value="">Free Fire (No Lock)</option>
           </select>
           <button id="btn-hit-test" type="button" class="btn-hit-test">
             HIT TEST
           </button>
+          <button id="btn-toggle-friendly-fire-hud" type="button" class="mock-gps-pill">
+            SELF-TEST: OFF
+          </button>
+          <select id="self-test-range" class="target-select" aria-label="Self-test detonation range">
+            <option value="2">Blast: 2m (Hit)</option>
+            <option value="8">Blast: 8m (Mid)</option>
+            <option value="22">Blast: 22m (Safe)</option>
+          </select>
         </div>
       </div>
 
-      <!-- Inline HUD Alert / Toast -->
+      <!-- Toast Notification -->
       <div id="hud-toast" class="hud-toast hidden" role="status"></div>
 
       <!-- Center Dynamic Crosshair -->
@@ -254,32 +308,110 @@
           </button>
         </div>
 
-        <!-- Fire Button -->
+        <!-- Fire / Use Action Button -->
         <div class="fire-zone">
-          <button id="btn-fire" type="button" class="btn-fire" aria-label="Fire weapon">
-            <span class="btn-fire-inner">FIRE</span>
+          <button id="btn-fire" type="button" class="btn-fire" aria-label="Fire or use selected item">
+            <span id="btn-fire-label" class="btn-fire-inner">FIRE</span>
           </button>
         </div>
 
-        <!-- Weapon Selector Bar -->
-        <nav class="weapon-selector" aria-label="Weapon Selector">
-          <button type="button" class="weapon-btn active" data-weapon="pulse">
-            <span class="w-name">PULSE</span>
-            <span class="w-stats">15 DMG · 20</span>
-          </button>
-          <button type="button" class="weapon-btn" data-weapon="plasma">
-            <span class="w-name">PLASMA</span>
-            <span class="w-stats">30 DMG · 8</span>
-          </button>
-          <button type="button" class="weapon-btn" data-weapon="rail">
-            <span class="w-name">RAIL</span>
-            <span class="w-stats">60 DMG · 3</span>
-          </button>
-          <button type="button" class="weapon-btn" data-weapon="scatter">
-            <span class="w-name">SCATTER</span>
-            <span class="w-stats">40 DMG · 5</span>
-          </button>
-        </nav>
+        <!-- Collapsible Categorized Arsenal Bar (3 Tabs) -->
+        <div id="arsenal-drawer" class="arsenal-drawer glass-panel">
+          <div class="arsenal-tabs-row">
+            <button type="button" class="arsenal-tab active" data-tab="guns">GUNS</button>
+            <button type="button" class="arsenal-tab" data-tab="throwables">THROWABLES</button>
+            <button type="button" class="arsenal-tab" data-tab="tactical">TACTICAL</button>
+            <button id="btn-collapse-arsenal" type="button" class="arsenal-collapse-btn" title="Collapse/Expand Arsenal">
+              ▾
+            </button>
+          </div>
+
+          <div id="arsenal-content" class="arsenal-content">
+            <!-- Tab 1: 6 Primary Guns -->
+            <div id="tab-guns" class="arsenal-grid arsenal-grid-guns">
+              <button type="button" class="arsenal-item active" data-kind="gun" data-id="pulse">
+                <span class="item-title">PULSE</span>
+                <span class="item-meta">15 DMG · 20</span>
+              </button>
+              <button type="button" class="arsenal-item" data-kind="gun" data-id="smg">
+                <span class="item-title">DUAL SMG</span>
+                <span class="item-meta">8 DMG · AUTO</span>
+              </button>
+              <button type="button" class="arsenal-item" data-kind="gun" data-id="plasma">
+                <span class="item-title">PLASMA</span>
+                <span class="item-meta">30 DMG · 8</span>
+              </button>
+              <button type="button" class="arsenal-item" data-kind="gun" data-id="rail">
+                <span class="item-title">RAIL SNPR</span>
+                <span class="item-meta">75 DMG · 3</span>
+              </button>
+              <button type="button" class="arsenal-item" data-kind="gun" data-id="scatter">
+                <span class="item-title">SCATTER</span>
+                <span class="item-meta">45 DMG · 5</span>
+              </button>
+              <button type="button" class="arsenal-item" data-kind="gun" data-id="arc">
+                <span class="item-title">ARC TESLA</span>
+                <span class="item-meta">BEAM · HOLD</span>
+              </button>
+            </div>
+
+            <!-- Tab 2: 4 Throwables (with individual cooldown rings) -->
+            <div id="tab-throwables" class="arsenal-grid arsenal-grid-4 hidden">
+              <button type="button" class="arsenal-item has-cooldown" data-kind="throwable" data-id="smoke">
+                <svg class="cd-ring-svg" viewBox="0 0 36 36" aria-hidden="true">
+                  <circle class="cd-ring-bg" cx="18" cy="18" r="15"></circle>
+                  <circle class="cd-ring-fg" cx="18" cy="18" r="15"></circle>
+                </svg>
+                <span class="item-title">SMOKE</span>
+                <span class="item-meta">15m · 6s</span>
+              </button>
+              <button type="button" class="arsenal-item has-cooldown" data-kind="throwable" data-id="flashbang">
+                <svg class="cd-ring-svg" viewBox="0 0 36 36" aria-hidden="true">
+                  <circle class="cd-ring-bg" cx="18" cy="18" r="15"></circle>
+                  <circle class="cd-ring-fg" cx="18" cy="18" r="15"></circle>
+                </svg>
+                <span class="item-title">FLASH</span>
+                <span class="item-meta">12m · 4s</span>
+              </button>
+              <button type="button" class="arsenal-item has-cooldown" data-kind="throwable" data-id="emp">
+                <svg class="cd-ring-svg" viewBox="0 0 36 36" aria-hidden="true">
+                  <circle class="cd-ring-bg" cx="18" cy="18" r="15"></circle>
+                  <circle class="cd-ring-fg" cx="18" cy="18" r="15"></circle>
+                </svg>
+                <span class="item-title">EMP</span>
+                <span class="item-meta">20m · 5s</span>
+              </button>
+              <button type="button" class="arsenal-item has-cooldown" data-kind="throwable" data-id="frag">
+                <svg class="cd-ring-svg" viewBox="0 0 36 36" aria-hidden="true">
+                  <circle class="cd-ring-bg" cx="18" cy="18" r="15"></circle>
+                  <circle class="cd-ring-fg" cx="18" cy="18" r="15"></circle>
+                </svg>
+                <span class="item-title">FRAG</span>
+                <span class="item-meta">10m · 50DMG</span>
+              </button>
+            </div>
+
+            <!-- Tab 3: 2 Tactical Items (with individual cooldown rings) -->
+            <div id="tab-tactical" class="arsenal-grid arsenal-grid-2 hidden">
+              <button type="button" class="arsenal-item has-cooldown" data-kind="tactical" data-id="shield">
+                <svg class="cd-ring-svg" viewBox="0 0 36 36" aria-hidden="true">
+                  <circle class="cd-ring-bg" cx="18" cy="18" r="15"></circle>
+                  <circle class="cd-ring-fg" cx="18" cy="18" r="15"></circle>
+                </svg>
+                <span class="item-title">ENERGY SHIELD</span>
+                <span class="item-meta">+50 SHD · 8s</span>
+              </button>
+              <button type="button" class="arsenal-item has-cooldown" data-kind="tactical" data-id="medkit">
+                <svg class="cd-ring-svg" viewBox="0 0 36 36" aria-hidden="true">
+                  <circle class="cd-ring-bg" cx="18" cy="18" r="15"></circle>
+                  <circle class="cd-ring-fg" cx="18" cy="18" r="15"></circle>
+                </svg>
+                <span class="item-title">NANO MEDKIT</span>
+                <span class="item-meta">+40 HP · 3s</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </footer>
     </div>
 

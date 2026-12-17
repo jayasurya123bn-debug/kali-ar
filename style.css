@@ -1,11 +1,11 @@
 /* =========================================================
-   KALI AR — CYBERPUNK GLASSMORPHISM STYLESHEET
+   KALI AR v2.0 — CYBERPUNK GLASSMORPHISM & AR FX STYLESHEET
    ========================================================= */
 
 :root {
   --bg-deep: #05070e;
-  --bg-panel: rgba(10, 15, 28, 0.62);
-  --bg-panel-strong: rgba(8, 12, 24, 0.82);
+  --bg-panel: rgba(10, 15, 28, 0.64);
+  --bg-panel-strong: rgba(8, 12, 24, 0.85);
   --border-glass: rgba(0, 255, 204, 0.25);
   --border-subtle: rgba(255, 255, 255, 0.12);
 
@@ -13,7 +13,8 @@
   --pink: #ff0055;
   --yellow: #ffdd00;
   --purple: #aa00ff;
-  --green: #00ff88;
+  --green: #00ff66;
+  --blue: #00aaff;
   --red: #ff2a55;
   --text-main: #eef7ff;
   --text-muted: #8ea4be;
@@ -63,7 +64,7 @@ body {
 }
 
 /* =========================================================
-   SCREEN MANAGEMENT
+   SCREEN MANAGEMENT & GLASSMORPHISM
    ========================================================= */
 .screen {
   position: fixed;
@@ -78,9 +79,6 @@ body {
   display: flex;
 }
 
-/* =========================================================
-   GLASSMORPHISM SURFACES
-   ========================================================= */
 .glass-card,
 .glass-panel {
   background: var(--bg-panel);
@@ -165,7 +163,6 @@ body {
   color: var(--text-muted);
 }
 
-/* Alerts */
 .alert-banner {
   border-radius: 12px;
   padding: 10px 12px;
@@ -199,7 +196,6 @@ body {
   color: #ffb8cc;
 }
 
-/* Inputs & Labels */
 .field-group {
   display: flex;
   flex-direction: column;
@@ -232,7 +228,6 @@ input[type="text"]:focus {
   box-shadow: 0 0 14px rgba(0, 255, 204, 0.25);
 }
 
-/* Buttons */
 .btn {
   border: none;
   border-radius: 10px;
@@ -258,14 +253,8 @@ input[type="text"]:focus {
   cursor: not-allowed;
 }
 
-.btn-full {
-  width: 100%;
-}
-
-.btn-small {
-  padding: 7px 12px;
-  font-size: 0.74rem;
-}
+.btn-full { width: 100%; }
+.btn-small { padding: 7px 12px; font-size: 0.74rem; }
 
 .btn-cyan {
   background: linear-gradient(135deg, #00ffcc, #00b8d4);
@@ -291,7 +280,6 @@ input[type="text"]:focus {
   border: 1px solid var(--border-subtle);
 }
 
-/* Hardware Status */
 .hw-section {
   margin-top: 14px;
   display: flex;
@@ -316,10 +304,7 @@ input[type="text"]:focus {
   font-size: 0.74rem;
 }
 
-.status-label {
-  color: var(--text-muted);
-  font-weight: 700;
-}
+.status-label { color: var(--text-muted); font-weight: 700; }
 
 .badge {
   padding: 2px 8px;
@@ -329,29 +314,15 @@ input[type="text"]:focus {
   text-transform: uppercase;
 }
 
-.badge-locked {
-  background: rgba(0, 255, 136, 0.16);
-  color: var(--green);
-  border: 1px solid rgba(0, 255, 136, 0.45);
-}
-
-.badge-searching {
-  background: rgba(255, 221, 0, 0.15);
-  color: var(--yellow);
-  border: 1px solid rgba(255, 221, 0, 0.45);
-}
-
-.badge-denied {
-  background: rgba(255, 0, 85, 0.16);
-  color: var(--pink);
-  border: 1px solid rgba(255, 0, 85, 0.5);
-}
+.badge-locked { background: rgba(0, 255, 102, 0.16); color: var(--green); border: 1px solid rgba(0, 255, 102, 0.45); }
+.badge-searching { background: rgba(255, 221, 0, 0.15); color: var(--yellow); border: 1px solid rgba(255, 221, 0, 0.45); }
+.badge-denied { background: rgba(255, 0, 85, 0.16); color: var(--pink); border: 1px solid rgba(255, 0, 85, 0.5); }
 
 .toggle-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: var(--text-muted);
   padding-top: 4px;
   cursor: pointer;
@@ -368,6 +339,7 @@ input[type="text"]:focus {
   border: 1px solid var(--border-subtle);
   cursor: pointer;
   transition: background 0.2s;
+  flex-shrink: 0;
 }
 
 .cyber-switch::after {
@@ -392,7 +364,6 @@ input[type="text"]:focus {
   background: var(--cyan);
 }
 
-/* Room Entry & Lobby List */
 .divider-row {
   display: flex;
   align-items: center;
@@ -473,11 +444,7 @@ input[type="text"]:focus {
   border: 1px solid rgba(255, 0, 85, 0.4);
 }
 
-.lobby-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.lobby-actions { display: flex; flex-direction: column; gap: 8px; }
 
 .waiting-msg {
   text-align: center;
@@ -545,12 +512,8 @@ input[type="text"]:focus {
 }
 
 @keyframes gridScroll {
-  from {
-    background-position: 0 0;
-  }
-  to {
-    background-position: 0 44px;
-  }
+  from { background-position: 0 0; }
+  to { background-position: 0 44px; }
 }
 
 .camera-fallback-tag {
@@ -564,7 +527,9 @@ input[type="text"]:focus {
   white-space: nowrap;
 }
 
-/* FX Layers */
+/* =========================================================
+   COMBAT & TACTICAL VISUAL OVERLAYS
+   ========================================================= */
 .laser-fx-layer {
   position: absolute;
   inset: 0;
@@ -573,12 +538,20 @@ input[type="text"]:focus {
   overflow: hidden;
 }
 
+.arc-lightning-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .laser-beam {
   position: absolute;
   left: 50%;
-  bottom: 150px;
+  bottom: 165px;
   width: 6px;
-  height: calc(50vh - 140px);
+  height: calc(50vh - 155px);
   transform-origin: bottom center;
   transform: translateX(-50%) scaleY(0);
   background: linear-gradient(to top, #ffffff, var(--weapon-color));
@@ -587,34 +560,20 @@ input[type="text"]:focus {
   opacity: 0;
 }
 
-.laser-beam.firing {
-  animation: beamShoot 0.18s ease-out forwards;
-}
-
-.laser-beam.wide {
-  width: 26px;
-  filter: blur(1px);
-}
+.laser-beam.firing { animation: beamShoot 0.17s ease-out forwards; }
+.laser-beam.wide { width: 28px; filter: blur(1px); }
+.laser-beam.piercing { width: 4px; height: 100vh; bottom: 0; box-shadow: 0 0 28px #ffdd00, 0 0 55px #ffdd00; }
 
 @keyframes beamShoot {
-  0% {
-    opacity: 1;
-    transform: translateX(-50%) scaleY(0.2);
-  }
-  45% {
-    opacity: 1;
-    transform: translateX(-50%) scaleY(1.08);
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(-50%) scaleY(1.15);
-  }
+  0% { opacity: 1; transform: translateX(-50%) scaleY(0.2); }
+  45% { opacity: 1; transform: translateX(-50%) scaleY(1.08); }
+  100% { opacity: 0; transform: translateX(-50%) scaleY(1.15); }
 }
 
 .muzzle-flash {
   position: absolute;
   left: 50%;
-  bottom: 132px;
+  bottom: 145px;
   width: 68px;
   height: 68px;
   border-radius: 50%;
@@ -623,42 +582,241 @@ input[type="text"]:focus {
   opacity: 0;
 }
 
-.muzzle-flash.firing {
-  animation: flashPop 0.16s ease-out forwards;
-}
+.muzzle-flash.firing { animation: flashPop 0.15s ease-out forwards; }
 
 @keyframes flashPop {
-  0% {
-    opacity: 0.95;
-    transform: translate(-50%, 50%) scale(1.15);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, 50%) scale(0.3);
-  }
+  0% { opacity: 0.95; transform: translate(-50%, 50%) scale(1.15); }
+  100% { opacity: 0; transform: translate(-50%, 50%) scale(0.3); }
+}
+
+/* Rail Sniper Zoom Overlay */
+.rail-zoom-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: radial-gradient(circle at center, transparent 28%, rgba(5, 8, 16, 0.72) 64%);
+}
+
+.rail-scope-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 210px;
+  height: 210px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid rgba(255, 221, 0, 0.75);
+  box-shadow: 0 0 30px rgba(255, 221, 0, 0.25);
+}
+
+.rail-zoom-tag {
+  position: absolute;
+  top: calc(50% + 116px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.65rem;
+  letter-spacing: 0.16em;
+  color: var(--yellow);
+}
+
+/* Shared FX Overlay Base */
+.fx-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fx-status-label {
+  position: absolute;
+  top: 32%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(8, 12, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+/* Smoke Bomb Overlay (6s swirling cloud) */
+.smoke-overlay {
+  z-index: 25;
+  background: rgba(155, 168, 184, 0.55);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  overflow: hidden;
+  animation: smokeFade 6s ease-in-out forwards;
+}
+
+.smoke-cloud {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(232, 240, 248, 0.92), rgba(140, 152, 168, 0.65), transparent 72%);
+  filter: blur(14px);
+}
+
+.smoke-1 { width: 130vw; height: 90vw; top: -10%; left: -20%; animation: smokeDrift1 3.2s ease-in-out infinite alternate; }
+.smoke-2 { width: 120vw; height: 100vw; bottom: -15%; right: -20%; animation: smokeDrift2 2.8s ease-in-out infinite alternate; }
+.smoke-3 { width: 100vw; height: 100vw; top: 25%; left: 5%; animation: smokeDrift1 2.4s ease-in-out infinite alternate-reverse; }
+
+@keyframes smokeDrift1 {
+  from { transform: translate(-6%, -4%) scale(1); }
+  to { transform: translate(8%, 6%) scale(1.12); }
+}
+@keyframes smokeDrift2 {
+  from { transform: translate(6%, 5%) scale(1.08); }
+  to { transform: translate(-8%, -5%) scale(0.96); }
+}
+@keyframes smokeFade {
+  0% { opacity: 0; }
+  10% { opacity: 0.98; }
+  80% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+
+/* Flashbang Overlay (4s whiteout fade) */
+.flashbang-overlay {
+  z-index: 30;
+  background: #ffffff;
+  animation: flashFade 4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes flashFade {
+  0% { opacity: 1; }
+  25% { opacity: 0.96; }
+  100% { opacity: 0; }
+}
+
+/* EMP Glitch Overlay (5s) */
+.emp-overlay {
+  z-index: 26;
+  background: rgba(0, 130, 255, 0.14);
+  box-shadow: inset 0 0 60px rgba(0, 170, 255, 0.65);
+}
+
+.emp-static-lines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0, 170, 255, 0.16) 0px,
+    rgba(0, 170, 255, 0.16) 2px,
+    transparent 2px,
+    transparent 6px
+  );
+  animation: empJitter 0.15s steps(2) infinite;
+}
+
+.emp-label {
+  border-color: var(--blue);
+  color: #9ae0ff;
+}
+
+@keyframes empJitter {
+  0% { transform: translate(0, 0); opacity: 0.85; }
+  50% { transform: translate(-3px, 2px); opacity: 0.55; }
+  100% { transform: translate(3px, -2px); opacity: 0.9; }
+}
+
+/* Plasma Frag Burst Overlay */
+.frag-burst-overlay {
+  z-index: 27;
+  background: radial-gradient(circle at center, rgba(255, 220, 100, 0.75) 0%, rgba(255, 0, 85, 0.65) 45%, transparent 80%);
+  animation: fragBlast 0.75s ease-out forwards;
+}
+
+@keyframes fragBlast {
+  0% { opacity: 1; transform: scale(0.7); }
+  40% { opacity: 0.95; transform: scale(1.1); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+
+/* Energy Shield Hexagonal Cyan Barrier */
+.shield-overlay {
+  z-index: 9;
+  box-shadow: inset 0 0 42px rgba(0, 255, 204, 0.6), inset 0 0 12px rgba(0, 255, 204, 0.85);
+  border: 2px solid rgba(0, 255, 204, 0.55);
+}
+
+.shield-hex-grid {
+  position: absolute;
+  inset: 0;
+  opacity: 0.25;
+  background-image:
+    radial-gradient(circle, rgba(0, 255, 204, 0.5) 1px, transparent 1px),
+    linear-gradient(30deg, rgba(0, 255, 204, 0.16) 1px, transparent 1px),
+    linear-gradient(150deg, rgba(0, 255, 204, 0.16) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(circle at center, transparent 48%, black 100%);
+  -webkit-mask-image: radial-gradient(circle at center, transparent 48%, black 100%);
+}
+
+.shield-badge-tag {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  color: var(--cyan);
+  background: rgba(0, 25, 30, 0.75);
+  border: 1px solid var(--cyan);
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+/* Nano Medkit Green Pulse */
+.medkit-overlay {
+  z-index: 9;
+  box-shadow: inset 0 0 54px rgba(0, 255, 102, 0.55);
+}
+
+.medkit-pulse-ring {
+  position: absolute;
+  inset: 0;
+  border: 3px solid rgba(0, 255, 102, 0.65);
+  animation: medPulse 1s ease-in-out infinite;
+}
+
+.medkit-badge-tag {
+  position: absolute;
+  top: 98px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  color: var(--green);
+  background: rgba(0, 28, 12, 0.78);
+  border: 1px solid var(--green);
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+@keyframes medPulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.95; }
 }
 
 .damage-vignette {
   position: absolute;
   inset: 0;
-  z-index: 6;
+  z-index: 15;
   pointer-events: none;
   opacity: 0;
   background: radial-gradient(circle, transparent 40%, rgba(255, 0, 55, 0.72) 100%);
   box-shadow: inset 0 0 70px rgba(255, 0, 55, 0.85);
 }
 
-.damage-vignette.hit {
-  animation: damagePulse 0.45s ease-out forwards;
-}
+.damage-vignette.hit { animation: damagePulse 0.45s ease-out forwards; }
 
 @keyframes damagePulse {
-  0% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
+  0% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 .hitmarker {
@@ -668,7 +826,7 @@ input[type="text"]:focus {
   width: 34px;
   height: 34px;
   transform: translate(-50%, -50%) scale(0.7);
-  z-index: 7;
+  z-index: 16;
   pointer-events: none;
   opacity: 0;
 }
@@ -686,28 +844,22 @@ input[type="text"]:focus {
 .hitmarker span:nth-child(3) { bottom: 6px; left: 2px; transform: rotate(-45deg); }
 .hitmarker span:nth-child(4) { bottom: 6px; right: 2px; transform: rotate(45deg); }
 
-.hitmarker.active {
-  animation: hitmarkerPop 0.28s ease-out forwards;
-}
+.hitmarker.active { animation: hitmarkerPop 0.28s ease-out forwards; }
 
 @keyframes hitmarkerPop {
-  0% {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1.25);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.8);
-  }
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1.25); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
 }
 
-/* HUD Layout */
+/* =========================================================
+   HUD LAYOUT & TOP BAR
+   ========================================================= */
 .hud-viewport {
   position: relative;
-  z-index: 10;
+  z-index: 20;
   width: 100%;
   height: 100%;
-  padding: calc(10px + var(--safe-top)) 10px calc(12px + var(--safe-bottom));
+  padding: calc(8px + var(--safe-top)) 8px calc(10px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -719,13 +871,8 @@ input[type="text"]:focus {
   pointer-events: auto;
 }
 
-.hud-viewport.shake {
-  animation: screenShake 0.22s ease-in-out;
-}
-
-.hud-viewport.shake-heavy {
-  animation: screenShakeHeavy 0.36s ease-in-out;
-}
+.hud-viewport.shake { animation: screenShake 0.2s ease-in-out; }
+.hud-viewport.shake-heavy { animation: screenShakeHeavy 0.36s ease-in-out; }
 
 @keyframes screenShake {
   0%, 100% { transform: translate(0, 0); }
@@ -736,37 +883,52 @@ input[type="text"]:focus {
 
 @keyframes screenShakeHeavy {
   0%, 100% { transform: translate(0, 0); }
-  20% { transform: translate(-9px, 5px); }
-  40% { transform: translate(8px, -6px); }
-  60% { transform: translate(-7px, -4px); }
-  80% { transform: translate(6px, 4px); }
+  20% { transform: translate(-10px, 6px); }
+  40% { transform: translate(9px, -7px); }
+  60% { transform: translate(-8px, -4px); }
+  80% { transform: translate(7px, 5px); }
 }
 
-/* Top Bar */
 .hud-top-bar {
   display: grid;
-  grid-template-columns: 1.1fr 1fr auto;
+  grid-template-columns: 1.25fr 0.95fr auto;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 6px;
+  padding: 7px 9px;
 }
 
-.hp-block {
+.vitals-block {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.hp-label-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.7rem;
-  font-weight: 700;
+.vital-row {
+  display: grid;
+  grid-template-columns: 24px 1fr 24px;
+  align-items: center;
+  gap: 4px;
 }
 
-.hp-track {
+.vital-tag {
+  font-size: 0.6rem;
+  font-weight: 800;
+  color: var(--cyan);
+}
+
+.shield-tag {
+  color: var(--blue);
+}
+
+.vital-num {
+  font-size: 0.64rem;
+  font-weight: 800;
+  text-align: right;
+}
+
+.vital-track {
   width: 100%;
-  height: 8px;
+  height: 7px;
   background: rgba(255, 255, 255, 0.12);
   border-radius: 999px;
   overflow: hidden;
@@ -775,90 +937,90 @@ input[type="text"]:focus {
 .hp-fill {
   height: 100%;
   background: linear-gradient(90deg, var(--cyan), var(--green));
-  box-shadow: 0 0 10px var(--cyan);
-  transition: width 0.25s ease, background 0.25s ease;
+  box-shadow: 0 0 8px var(--cyan);
+  transition: width 0.22s ease, background 0.22s ease;
 }
 
-.weapon-ammo-block {
-  text-align: center;
-  min-width: 0;
+.shield-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #00aaff, #00ffcc);
+  box-shadow: 0 0 8px var(--blue);
+  transition: width 0.22s ease;
 }
+
+.weapon-ammo-block { text-align: center; min-width: 0; }
 
 .hud-weapon-name {
-  font-size: 0.66rem;
-  font-weight: 700;
+  font-size: 0.62rem;
+  font-weight: 800;
   color: var(--weapon-color);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.hud-ammo-count {
-  font-size: 0.9rem;
-  font-weight: 900;
-}
+.hud-ammo-count { font-size: 0.84rem; font-weight: 900; }
 
-.hud-top-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
+.hud-top-actions { display: flex; align-items: center; gap: 3px; }
 
 .hud-chip,
 .hud-icon-btn {
-  background: rgba(6, 10, 20, 0.75);
+  background: rgba(6, 10, 20, 0.78);
   border: 1px solid rgba(0, 255, 204, 0.35);
   color: var(--text-main);
   font-family: var(--font-mono);
-  font-size: 0.64rem;
+  font-size: 0.6rem;
   font-weight: 700;
-  padding: 6px 7px;
-  border-radius: 8px;
+  padding: 6px 6px;
+  border-radius: 7px;
   cursor: pointer;
 }
 
-.hud-chip {
-  color: var(--cyan);
-}
+.hud-chip { color: var(--cyan); }
+.hud-icon-danger { border-color: rgba(255, 0, 85, 0.45); color: #ff8fb1; }
 
-.hud-icon-danger {
-  border-color: rgba(255, 0, 85, 0.45);
-  color: #ff8fb1;
-}
-
-/* Upper HUD Row: Radar + Target Panel */
+/* Upper HUD Row */
 .hud-upper-row {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
-/* GPS Mini-Radar */
 .radar-widget {
-  padding: 8px;
+  padding: 7px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  width: 158px;
+  width: 152px;
 }
 
 .radar-canvas-wrap {
-  width: 136px;
-  height: 136px;
+  position: relative;
+  width: 132px;
+  height: 132px;
   border-radius: 50%;
   overflow: hidden;
   border: 1px solid rgba(0, 255, 204, 0.5);
   box-shadow: 0 0 18px rgba(0, 255, 204, 0.22), inset 0 0 16px rgba(0, 255, 204, 0.14);
-  background: rgba(2, 10, 14, 0.8);
+  background: rgba(2, 10, 14, 0.82);
 }
 
-#gps-radar {
-  width: 100%;
-  height: 100%;
-  display: block;
+#gps-radar { width: 100%; height: 100%; display: block; }
+
+.radar-emp-static {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: repeating-linear-gradient(0deg, rgba(0, 20, 40, 0.94), rgba(0, 170, 255, 0.35) 3px);
+  color: #9ce1ff;
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
 }
 
 .radar-meta-row {
@@ -866,40 +1028,17 @@ input[type="text"]:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   gap: 4px;
 }
 
-.gps-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
+.gps-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.gps-locked { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.gps-searching { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); }
+.gps-denied { background: var(--red); box-shadow: 0 0 8px var(--red); }
 
-.gps-locked {
-  background: var(--green);
-  box-shadow: 0 0 8px var(--green);
-}
-
-.gps-searching {
-  background: var(--yellow);
-  box-shadow: 0 0 8px var(--yellow);
-}
-
-.gps-denied {
-  background: var(--red);
-  box-shadow: 0 0 8px var(--red);
-}
-
-.radar-gps-label {
-  color: var(--text-muted);
-}
-
-.radar-distance {
-  color: var(--cyan);
-  font-weight: 700;
-}
+.radar-gps-label { color: var(--text-muted); }
+.radar-distance { color: var(--cyan); font-weight: 700; }
 
 .mock-gps-pill {
   width: 100%;
@@ -907,7 +1046,7 @@ input[type="text"]:focus {
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 0.6rem;
+  font-size: 0.58rem;
   font-weight: 700;
   padding: 4px 6px;
   border-radius: 6px;
@@ -920,20 +1059,19 @@ input[type="text"]:focus {
   color: var(--cyan);
 }
 
-/* Target Lock / Hit Test Panel */
 .target-panel {
-  padding: 8px;
-  width: 152px;
+  padding: 7px;
+  width: 150px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .target-panel-title {
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   letter-spacing: 0.12em;
   color: var(--pink);
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .target-select {
@@ -943,8 +1081,8 @@ input[type="text"]:focus {
   border: 1px solid rgba(255, 0, 85, 0.35);
   border-radius: 6px;
   font-family: var(--font-mono);
-  font-size: 0.66rem;
-  padding: 5px;
+  font-size: 0.62rem;
+  padding: 4px;
   outline: none;
 }
 
@@ -953,21 +1091,16 @@ input[type="text"]:focus {
   border: 1px solid var(--pink);
   color: #ffffff;
   font-family: var(--font-mono);
-  font-size: 0.66rem;
-  font-weight: 700;
-  padding: 6px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  padding: 5px;
   border-radius: 6px;
   cursor: pointer;
 }
 
-.btn-hit-test:active {
-  transform: scale(0.96);
-}
-
-/* Toast Notification */
 .hud-toast {
   position: absolute;
-  top: 25%;
+  top: 26%;
   left: 50%;
   transform: translateX(-50%);
   background: var(--bg-panel-strong);
@@ -975,15 +1108,15 @@ input[type="text"]:focus {
   color: var(--cyan);
   padding: 7px 14px;
   border-radius: 999px;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
   box-shadow: 0 0 20px rgba(0, 255, 204, 0.35);
   white-space: nowrap;
-  z-index: 20;
+  z-index: 28;
 }
 
 /* =========================================================
-   DYNAMIC CROSSHAIR (4 WEAPON STYLES)
+   DYNAMIC CROSSHAIRS (6 PRIMARY GUNS + JAMMED STATE)
    ========================================================= */
 .crosshair {
   position: absolute;
@@ -991,8 +1124,13 @@ input[type="text"]:focus {
   left: 50%;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  z-index: 8;
-  transition: all 0.18s ease;
+  z-index: 12;
+  transition: all 0.16s ease;
+}
+
+.crosshair.jammed {
+  opacity: 0.35;
+  animation: empJitter 0.12s steps(2) infinite;
 }
 
 .ch-ring,
@@ -1002,7 +1140,7 @@ input[type="text"]:focus {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  transition: all 0.18s ease;
+  transition: all 0.16s ease;
 }
 
 .ch-dot {
@@ -1013,100 +1151,74 @@ input[type="text"]:focus {
   box-shadow: 0 0 10px var(--weapon-color);
 }
 
-/* 1. Pulse Pistol: Cyan compact precision ring */
-.crosshair[data-weapon="pulse"] {
-  width: 56px;
-  height: 56px;
-}
-.crosshair[data-weapon="pulse"] .ch-ring {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  border: 2px solid var(--cyan);
-  box-shadow: 0 0 12px rgba(0, 255, 204, 0.55);
-}
-.crosshair[data-weapon="pulse"] .ch-tick {
-  background: var(--cyan);
-}
-.crosshair[data-weapon="pulse"] .ch-top { width: 2px; height: 9px; top: 3px; transform: translateX(-50%); }
-.crosshair[data-weapon="pulse"] .ch-bottom { width: 2px; height: 9px; top: auto; bottom: 3px; transform: translateX(-50%); }
-.crosshair[data-weapon="pulse"] .ch-left { width: 9px; height: 2px; left: 3px; transform: translateY(-50%); }
-.crosshair[data-weapon="pulse"] .ch-right { width: 9px; height: 2px; left: auto; right: 3px; transform: translateY(-50%); }
+/* 1. Pulse Pistol: Cyan compact */
+.crosshair[data-weapon="pulse"] { width: 54px; height: 54px; }
+.crosshair[data-weapon="pulse"] .ch-ring { width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--cyan); box-shadow: 0 0 12px rgba(0, 255, 204, 0.55); }
+.crosshair[data-weapon="pulse"] .ch-tick { background: var(--cyan); }
+.crosshair[data-weapon="pulse"] .ch-top { width: 2px; height: 9px; top: 2px; transform: translateX(-50%); }
+.crosshair[data-weapon="pulse"] .ch-bottom { width: 2px; height: 9px; top: auto; bottom: 2px; transform: translateX(-50%); }
+.crosshair[data-weapon="pulse"] .ch-left { width: 9px; height: 2px; left: 2px; transform: translateY(-50%); }
+.crosshair[data-weapon="pulse"] .ch-right { width: 9px; height: 2px; left: auto; right: 2px; transform: translateY(-50%); }
 
-/* 2. Plasma Blaster: Hot Pink diamond bracket */
-.crosshair[data-weapon="plasma"] {
-  width: 72px;
-  height: 72px;
-}
-.crosshair[data-weapon="plasma"] .ch-ring {
-  width: 46px;
-  height: 46px;
-  border: 2px dashed var(--pink);
-  border-radius: 10px;
-  transform: translate(-50%, -50%) rotate(45deg);
-  box-shadow: 0 0 16px rgba(255, 0, 85, 0.55);
-}
-.crosshair[data-weapon="plasma"] .ch-tick {
-  background: var(--pink);
-}
+/* 2. Dual SMG: Neon Green dual side brackets */
+.crosshair[data-weapon="smg"] { width: 68px; height: 48px; }
+.crosshair[data-weapon="smg"] .ch-ring { width: 52px; height: 28px; border-left: 3px solid var(--green); border-right: 3px solid var(--green); border-radius: 8px; box-shadow: 0 0 10px rgba(0, 255, 102, 0.4); }
+.crosshair[data-weapon="smg"] .ch-tick { background: var(--green); }
+.crosshair[data-weapon="smg"] .ch-top { width: 2px; height: 7px; top: 4px; transform: translateX(-50%); }
+.crosshair[data-weapon="smg"] .ch-bottom { width: 2px; height: 7px; top: auto; bottom: 4px; transform: translateX(-50%); }
+.crosshair[data-weapon="smg"] .ch-left { width: 6px; height: 2px; left: 0; transform: translateY(-50%); }
+.crosshair[data-weapon="smg"] .ch-right { width: 6px; height: 2px; left: auto; right: 0; transform: translateY(-50%); }
+
+/* 3. Plasma Blaster: Hot Pink diamond */
+.crosshair[data-weapon="plasma"] { width: 72px; height: 72px; }
+.crosshair[data-weapon="plasma"] .ch-ring { width: 46px; height: 46px; border: 2px dashed var(--pink); border-radius: 10px; transform: translate(-50%, -50%) rotate(45deg); box-shadow: 0 0 16px rgba(255, 0, 85, 0.55); }
+.crosshair[data-weapon="plasma"] .ch-tick { background: var(--pink); }
 .crosshair[data-weapon="plasma"] .ch-top { width: 3px; height: 10px; top: 2px; transform: translateX(-50%); }
 .crosshair[data-weapon="plasma"] .ch-bottom { width: 3px; height: 10px; top: auto; bottom: 2px; transform: translateX(-50%); }
 .crosshair[data-weapon="plasma"] .ch-left { width: 10px; height: 3px; left: 2px; transform: translateY(-50%); }
 .crosshair[data-weapon="plasma"] .ch-right { width: 10px; height: 3px; left: auto; right: 2px; transform: translateY(-50%); }
 
-/* 3. Rail Sniper: Electric Yellow narrow precision scope */
-.crosshair[data-weapon="rail"] {
-  width: 110px;
-  height: 110px;
-}
-.crosshair[data-weapon="rail"] .ch-ring {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  border: 1.5px solid var(--yellow);
-  box-shadow: 0 0 12px rgba(255, 221, 0, 0.65);
-}
-.crosshair[data-weapon="rail"] .ch-tick {
-  background: var(--yellow);
-  box-shadow: 0 0 6px var(--yellow);
-}
-.crosshair[data-weapon="rail"] .ch-top { width: 1.5px; height: 34px; top: 0; transform: translateX(-50%); }
-.crosshair[data-weapon="rail"] .ch-bottom { width: 1.5px; height: 34px; top: auto; bottom: 0; transform: translateX(-50%); }
-.crosshair[data-weapon="rail"] .ch-left { width: 34px; height: 1.5px; left: 0; transform: translateY(-50%); }
-.crosshair[data-weapon="rail"] .ch-right { width: 34px; height: 1.5px; left: auto; right: 0; transform: translateY(-50%); }
+/* 4. Rail Sniper: Electric Yellow narrow scope */
+.crosshair[data-weapon="rail"] { width: 140px; height: 140px; }
+.crosshair[data-weapon="rail"] .ch-ring { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--yellow); box-shadow: 0 0 12px rgba(255, 221, 0, 0.65); }
+.crosshair[data-weapon="rail"] .ch-tick { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+.crosshair[data-weapon="rail"] .ch-top { width: 1.5px; height: 50px; top: 0; transform: translateX(-50%); }
+.crosshair[data-weapon="rail"] .ch-bottom { width: 1.5px; height: 50px; top: auto; bottom: 0; transform: translateX(-50%); }
+.crosshair[data-weapon="rail"] .ch-left { width: 50px; height: 1.5px; left: 0; transform: translateY(-50%); }
+.crosshair[data-weapon="rail"] .ch-right { width: 50px; height: 1.5px; left: auto; right: 0; transform: translateY(-50%); }
 
-/* 4. Scatter Shot: Purple wide spread reticle */
-.crosshair[data-weapon="scatter"] {
-  width: 108px;
-  height: 108px;
-}
-.crosshair[data-weapon="scatter"] .ch-ring {
-  width: 92px;
-  height: 92px;
-  border-radius: 50%;
-  border: 3px dotted var(--purple);
-  box-shadow: 0 0 20px rgba(170, 0, 255, 0.6);
-}
-.crosshair[data-weapon="scatter"] .ch-tick {
-  background: var(--purple);
-}
-.crosshair[data-weapon="scatter"] .ch-top { width: 16px; height: 3px; top: 6px; transform: translateX(-50%); }
-.crosshair[data-weapon="scatter"] .ch-bottom { width: 16px; height: 3px; top: auto; bottom: 6px; transform: translateX(-50%); }
-.crosshair[data-weapon="scatter"] .ch-left { width: 3px; height: 16px; left: 6px; transform: translateY(-50%); }
-.crosshair[data-weapon="scatter"] .ch-right { width: 3px; height: 16px; left: auto; right: 6px; transform: translateY(-50%); }
+/* 5. Scatter Shotgun: Purple wide spread */
+.crosshair[data-weapon="scatter"] { width: 112px; height: 112px; }
+.crosshair[data-weapon="scatter"] .ch-ring { width: 96px; height: 96px; border-radius: 50%; border: 3px dotted var(--purple); box-shadow: 0 0 20px rgba(170, 0, 255, 0.6); }
+.crosshair[data-weapon="scatter"] .ch-tick { background: var(--purple); }
+.crosshair[data-weapon="scatter"] .ch-top { width: 16px; height: 3px; top: 5px; transform: translateX(-50%); }
+.crosshair[data-weapon="scatter"] .ch-bottom { width: 16px; height: 3px; top: auto; bottom: 5px; transform: translateX(-50%); }
+.crosshair[data-weapon="scatter"] .ch-left { width: 3px; height: 16px; left: 5px; transform: translateY(-50%); }
+.crosshair[data-weapon="scatter"] .ch-right { width: 3px; height: 16px; left: auto; right: 5px; transform: translateY(-50%); }
 
-/* Bottom HUD */
+/* 6. Arc Beam / Tesla Gun: Electric Blue coil reticle */
+.crosshair[data-weapon="arc"] { width: 84px; height: 84px; }
+.crosshair[data-weapon="arc"] .ch-ring { width: 56px; height: 56px; border-radius: 50%; border: 2px solid var(--blue); border-top-color: transparent; border-bottom-color: transparent; box-shadow: 0 0 18px rgba(0, 170, 255, 0.65); }
+.crosshair[data-weapon="arc"] .ch-tick { background: var(--blue); box-shadow: 0 0 8px var(--blue); }
+.crosshair[data-weapon="arc"] .ch-top { width: 6px; height: 12px; top: 2px; transform: translateX(-50%); border-radius: 4px; }
+.crosshair[data-weapon="arc"] .ch-bottom { width: 6px; height: 12px; top: auto; bottom: 2px; transform: translateX(-50%); border-radius: 4px; }
+.crosshair[data-weapon="arc"] .ch-left { width: 12px; height: 6px; left: 2px; transform: translateY(-50%); border-radius: 4px; }
+.crosshair[data-weapon="arc"] .ch-right { width: 12px; height: 6px; left: auto; right: 2px; transform: translateY(-50%); border-radius: 4px; }
+
+/* =========================================================
+   BOTTOM CONTROLS & COLLAPSIBLE 3-TAB ARSENAL
+   ========================================================= */
 .hud-bottom {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .reload-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .reload-bar-container {
@@ -1115,11 +1227,11 @@ input[type="text"]:focus {
   background: var(--bg-panel-strong);
   border: 1px solid var(--weapon-color);
   border-radius: 10px;
-  padding: 6px 10px;
+  padding: 5px 10px;
 }
 
 .reload-text {
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   letter-spacing: 0.1em;
   color: var(--weapon-color);
   margin-bottom: 4px;
@@ -1128,7 +1240,7 @@ input[type="text"]:focus {
 
 .reload-track {
   width: 100%;
-  height: 6px;
+  height: 5px;
   background: rgba(255, 255, 255, 0.14);
   border-radius: 999px;
   overflow: hidden;
@@ -1144,98 +1256,166 @@ input[type="text"]:focus {
 .btn-reload {
   color: var(--text-main);
   font-family: var(--font-mono);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  padding: 8px 12px;
+  padding: 7px 11px;
   cursor: pointer;
 }
 
-.fire-zone {
-  display: flex;
-  justify-content: center;
-}
+.fire-zone { display: flex; justify-content: center; }
 
 .btn-fire {
-  width: 84px;
-  height: 84px;
+  width: 78px;
+  height: 78px;
   border-radius: 50%;
   border: 3px solid var(--weapon-color);
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.15), rgba(8, 12, 24, 0.85));
-  box-shadow: 0 0 26px var(--weapon-color), inset 0 0 18px rgba(255, 255, 255, 0.12);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.15), rgba(8, 12, 24, 0.86));
+  box-shadow: 0 0 24px var(--weapon-color), inset 0 0 16px rgba(255, 255, 255, 0.12);
   color: #ffffff;
   font-family: var(--font-mono);
-  font-size: 0.92rem;
+  font-size: 0.84rem;
   font-weight: 900;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   cursor: pointer;
   transition: transform 0.08s, box-shadow 0.15s;
 }
 
-.btn-fire:active {
+.btn-fire:active,
+.btn-fire.holding {
   transform: scale(0.92);
 }
 
-.btn-fire:disabled {
-  opacity: 0.45;
-}
+.btn-fire:disabled { opacity: 0.42; }
 
-/* Weapon Selector Bar */
-.weapon-selector {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+/* Categorized Collapsible Arsenal Drawer */
+.arsenal-drawer {
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 
-.weapon-btn {
-  background: var(--bg-panel);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+.arsenal-tabs-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  gap: 5px;
+  align-items: center;
+}
+
+.arsenal-tab {
+  background: rgba(5, 8, 16, 0.65);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 10px;
-  padding: 8px 4px;
+  border-radius: 8px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 6px 4px;
+  cursor: pointer;
+}
+
+.arsenal-tab.active {
+  background: rgba(0, 255, 204, 0.15);
+  border-color: var(--cyan);
+  color: var(--cyan);
+}
+
+.arsenal-collapse-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--text-main);
+  border-radius: 8px;
+  font-size: 0.8rem;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+
+.arsenal-drawer.collapsed .arsenal-content {
+  display: none;
+}
+
+.arsenal-grid {
+  display: grid;
+  gap: 5px;
+}
+
+.arsenal-grid-guns { grid-template-columns: repeat(3, 1fr); }
+.arsenal-grid-4 { grid-template-columns: repeat(4, 1fr); }
+.arsenal-grid-2 { grid-template-columns: repeat(2, 1fr); }
+
+.arsenal-item {
+  position: relative;
+  background: rgba(5, 9, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 9px;
+  padding: 7px 4px;
   color: var(--text-muted);
   font-family: var(--font-mono);
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   cursor: pointer;
-  transition: all 0.18s;
+  overflow: hidden;
+  min-height: 44px;
 }
 
-.weapon-btn .w-name {
-  font-size: 0.68rem;
+.arsenal-item .item-title {
+  position: relative;
+  z-index: 2;
+  font-size: 0.62rem;
   font-weight: 800;
-  letter-spacing: 0.05em;
 }
 
-.weapon-btn .w-stats {
-  font-size: 0.56rem;
-  opacity: 0.85;
+.arsenal-item .item-meta {
+  position: relative;
+  z-index: 2;
+  font-size: 0.52rem;
+  opacity: 0.86;
 }
 
-.weapon-btn[data-weapon="pulse"].active {
-  border-color: var(--cyan);
-  color: var(--cyan);
-  box-shadow: 0 0 14px rgba(0, 255, 204, 0.3);
+.arsenal-item.active {
+  border-color: var(--weapon-color);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(0, 255, 204, 0.28);
+  background: rgba(15, 25, 42, 0.85);
 }
 
-.weapon-btn[data-weapon="plasma"].active {
-  border-color: var(--pink);
-  color: var(--pink);
-  box-shadow: 0 0 14px rgba(255, 0, 85, 0.3);
+.arsenal-item.on-cooldown {
+  opacity: 0.65;
 }
 
-.weapon-btn[data-weapon="rail"].active {
-  border-color: var(--yellow);
-  color: var(--yellow);
-  box-shadow: 0 0 14px rgba(255, 221, 0, 0.3);
+/* Individual Cooldown Progress Ring */
+.cd-ring-svg {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 16px;
+  height: 16px;
+  transform: rotate(-90deg);
+  pointer-events: none;
+  opacity: 0;
 }
 
-.weapon-btn[data-weapon="scatter"].active {
-  border-color: var(--purple);
-  color: #d685ff;
-  box-shadow: 0 0 14px rgba(170, 0, 255, 0.35);
+.arsenal-item.on-cooldown .cd-ring-svg {
+  opacity: 1;
+}
+
+.cd-ring-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.15);
+  stroke-width: 3;
+}
+
+.cd-ring-fg {
+  fill: none;
+  stroke: var(--yellow);
+  stroke-width: 3;
+  stroke-dasharray: 94.25;
+  stroke-dashoffset: 0;
+  stroke-linecap: round;
 }
 
 /* Modal / Leaderboard */
@@ -1251,10 +1431,7 @@ input[type="text"]:focus {
   padding: 16px;
 }
 
-.modal-card {
-  width: 100%;
-  max-width: 400px;
-}
+.modal-card { width: 100%; max-width: 400px; }
 
 .modal-header {
   display: flex;
@@ -1323,11 +1500,7 @@ input[type="text"]:focus {
   text-shadow: 0 0 20px rgba(255, 0, 85, 0.85);
 }
 
-.eliminated-sub {
-  margin-top: 8px;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
+.eliminated-sub { margin-top: 8px; font-size: 0.78rem; color: var(--text-muted); }
 
 .respawn-ring {
   margin: 22px auto 12px;
@@ -1344,8 +1517,4 @@ input[type="text"]:focus {
   color: var(--cyan);
 }
 
-.respawn-label {
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
-  color: var(--text-muted);
-}
+.respawn-label { font-size: 0.72rem; letter-spacing: 0.16em; color: var(--text-muted); }
