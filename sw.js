@@ -1,13 +1,17 @@
 /* Kali AR Service Worker — enables PWA installability and offline shell caching */
 
-const CACHE_NAME = 'kali-ar-v1';
+const CACHE_NAME = 'kali-ar-v3';
 const APP_SHELL = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './assets/guns/ar15.png',
+  './assets/guns/mp5.png',
+  './assets/guns/sniper.png',
+  './assets/guns/shotgun.png'
 ];
 
 self.addEventListener('install', (event) => {

@@ -165,88 +165,17 @@
     <!-- Fullscreen Rear Camera -->
     <video id="ar-camera" autoplay playsinline muted></video>
 
-    <!-- First-Person Realistic Tactical Weapon Stage (Lower Right with Gyro Parallax) -->
+    <!-- First-Person Photorealistic Hands + Weapon Stage (Lower Right) -->
     <div id="fp-weapon-stage" class="fp-weapon-stage" data-gun="ar15" aria-hidden="true">
       <div id="fp-weapon-parallax" class="fp-weapon-parallax">
         <div id="fp-weapon-rig" class="fp-weapon-rig">
           <div id="weapon-muzzle-anchor" class="weapon-anchor muzzle-anchor"></div>
           <div id="weapon-eject-anchor" class="weapon-anchor eject-anchor"></div>
 
-          <!-- 1. Tactical Assault Rifle (AR-15 / Pulse) -->
-          <svg id="model-ar15" class="gun-svg active" viewBox="0 0 420 260" fill="none">
-            <defs>
-              <linearGradient id="metalDark" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#2c3340"/>
-                <stop offset="55%" stop-color="#151922"/>
-                <stop offset="100%" stop-color="#090b10"/>
-              </linearGradient>
-              <linearGradient id="gloveGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#262c36"/>
-                <stop offset="100%" stop-color="#11141b"/>
-              </linearGradient>
-            </defs>
-            <polygon points="36,102 128,90 128,108 38,116" fill="#1b2029" stroke="#3c4657" stroke-width="1.5"/>
-            <polygon points="18,99 42,97 44,117 20,119" fill="#0f131a" stroke="#ff5522" stroke-width="1.2"/>
-            <line x1="25" y1="100" x2="27" y2="117" stroke="#05070b" stroke-width="3"/>
-            <line x1="33" y1="99" x2="35" y2="117" stroke="#05070b" stroke-width="3"/>
-            <polygon points="118,86 248,74 254,120 122,126" fill="url(#metalDark)" stroke="#445066" stroke-width="1.5"/>
-            <polygon points="122,78 265,64 268,75 124,88" fill="#232a36" stroke="#53627a" stroke-width="1"/>
-            <path d="M135,77 L145,76 M155,75 L165,74 M175,73 L185,72 M195,71 L205,70 M215,69 L225,68" stroke="#0b0e14" stroke-width="3"/>
-            <polygon points="196,42 246,37 254,67 192,72" fill="#171c25" stroke="#5b6a82" stroke-width="1.5"/>
-            <polygon points="205,46 239,43 243,61 203,64" fill="rgba(255,85,34,0.16)" stroke="#ff5522" stroke-width="1"/>
-            <circle cx="222" cy="54" r="2.2" fill="#ff5522"/>
-            <polygon points="246,72 355,66 368,128 242,138" fill="url(#metalDark)" stroke="#4b576d" stroke-width="1.6"/>
-            <polygon points="266,82 308,79 310,94 268,97" fill="#090c12" stroke="#667792" stroke-width="1"/>
-            <polygon points="248,136 286,133 272,218 232,214" fill="#171c26" stroke="#3c4657" stroke-width="1.5"/>
-            <line x1="252" y1="158" x2="278" y2="156" stroke="#ff5522" stroke-width="2" stroke-opacity="0.7"/>
-            <polygon points="318,132 354,130 374,230 330,234" fill="url(#gloveGrad)" stroke="#4a5568" stroke-width="1.5"/>
-            <path d="M312,136 Q300,154 324,162 L352,158" fill="none" stroke="#5d6b82" stroke-width="6" stroke-linecap="round"/>
-            <polygon points="154,122 204,118 214,178 164,186" fill="url(#gloveGrad)" stroke="#4b5565" stroke-width="1.5"/>
-            <polygon points="354,74 420,70 420,122 364,124" fill="#12161e" stroke="#3b4557" stroke-width="1.5"/>
-          </svg>
-
-          <!-- 2. Tactical SMG (MP5) -->
-          <svg id="model-mp5" class="gun-svg" viewBox="0 0 420 260" fill="none">
-            <polygon points="56,112 134,104 136,126 58,132" fill="#141820" stroke="#00ff88" stroke-width="1.3"/>
-            <polygon points="130,96 318,80 326,136 134,146" fill="#181d27" stroke="#445269" stroke-width="1.6"/>
-            <polygon points="210,56 254,52 260,82 206,86" fill="#12161e" stroke="#00ff88" stroke-width="1.2"/>
-            <circle cx="232" cy="68" r="2.2" fill="#00ff88"/>
-            <polygon points="196,142 224,140 206,228 176,222" fill="#11151d" stroke="#3d495e" stroke-width="1.5"/>
-            <polygon points="146,140 184,138 192,196 150,200" fill="#1e242e" stroke="#4b586e" stroke-width="1.5"/>
-            <polygon points="274,136 310,134 332,230 288,236" fill="#1e242e" stroke="#4b586e" stroke-width="1.5"/>
-            <polygon points="322,90 420,86 420,126 326,128" fill="#10141c" stroke="#3d495e" stroke-width="1.5"/>
-          </svg>
-
-          <!-- 3. Heavy Sniper (Bolt-Action) -->
-          <svg id="model-sniper" class="gun-svg" viewBox="0 0 420 260" fill="none">
-            <polygon points="8,108 170,94 172,108 10,120" fill="#191e28" stroke="#4d5b73" stroke-width="1.5"/>
-            <polygon points="2,103 28,101 30,123 4,125" fill="#0e1218" stroke="#ffdd00" stroke-width="1.4"/>
-            <polygon points="154,50 288,38 292,66 156,76" fill="#141821" stroke="#627391" stroke-width="1.6"/>
-            <polygon points="142,46 162,44 164,78 144,80" fill="#1d2330" stroke="#ffdd00" stroke-width="1.2"/>
-            <polygon points="282,36 306,34 308,68 284,70" fill="#1d2330" stroke="#ffdd00" stroke-width="1.2"/>
-            <rect x="184" y="68" width="12" height="18" fill="#232a36"/>
-            <rect x="248" y="62" width="12" height="18" fill="#232a36"/>
-            <polygon points="164,88 358,72 368,128 168,142" fill="#171c26" stroke="#4a576e" stroke-width="1.6"/>
-            <circle cx="294" cy="94" r="7" fill="#2b3342" stroke="#ffdd00" stroke-width="1.2"/>
-            <polygon points="236,136 276,133 272,172 232,174" fill="#10141c" stroke="#3c475c" stroke-width="1.4"/>
-            <line x1="118" y1="120" x2="96" y2="164" stroke="#3c475c" stroke-width="4" stroke-linecap="round"/>
-            <polygon points="318,128 352,126 374,232 330,236" fill="#1e242e" stroke="#4d5a70" stroke-width="1.5"/>
-            <polygon points="360,82 420,78 420,132 366,134" fill="#12161e" stroke="#3c475c" stroke-width="1.5"/>
-          </svg>
-
-          <!-- 4. Combat Shotgun (Pump-Action) -->
-          <svg id="model-shotgun" class="gun-svg" viewBox="0 0 420 260" fill="none">
-            <polygon points="26,96 196,82 198,98 28,110" fill="#1a202b" stroke="#53627a" stroke-width="1.5"/>
-            <polygon points="36,110 198,98 200,114 38,124" fill="#12161f" stroke="#aa00ff" stroke-width="1.3"/>
-            <polygon points="118,108 202,102 208,136 122,142" fill="#252c38" stroke="#5c6c87" stroke-width="1.5"/>
-            <polygon points="134,132 194,128 202,190 142,196" fill="#1b2029" stroke="#4d5a70" stroke-width="1.5"/>
-            <polygon points="196,80 332,70 340,128 198,138" fill="#171c26" stroke="#4d5a70" stroke-width="1.6"/>
-            <rect x="234" y="96" width="8" height="22" rx="2" fill="#aa00ff"/>
-            <rect x="246" y="95" width="8" height="22" rx="2" fill="#aa00ff"/>
-            <rect x="258" y="94" width="8" height="22" rx="2" fill="#aa00ff"/>
-            <polygon points="306,126 342,124 366,230 320,234" fill="#1d232d" stroke="#4d5a70" stroke-width="1.5"/>
-            <polygon points="336,80 420,76 420,136 340,134" fill="#12161e" stroke="#3c475c" stroke-width="1.5"/>
-          </svg>
+          <img id="model-ar15" class="gun-img active" src="./assets/guns/ar15.png" alt="" decoding="async" />
+          <img id="model-mp5" class="gun-img" src="./assets/guns/mp5.png" alt="" decoding="async" />
+          <img id="model-sniper" class="gun-img" src="./assets/guns/sniper.png" alt="" decoding="async" />
+          <img id="model-shotgun" class="gun-img" src="./assets/guns/shotgun.png" alt="" decoding="async" />
         </div>
       </div>
     </div>
@@ -376,8 +305,8 @@
         <div class="ch-dot"></div>
       </div>
 
-      <button id="btn-scope-ads" type="button" class="btn-scope-ads glass-panel hidden">
-        SCOPE
+      <button id="btn-scope-ads" type="button" class="btn-scope-ads glass-panel">
+        AIM / ADS
       </button>
 
       <!-- Bottom Two-Thumb Row -->

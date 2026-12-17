@@ -491,11 +491,26 @@ function attachMotionListeners() {
     maybeSyncHeadingToFirebase();
   });
 
-  // Accelerometer Shake / Flick-to-Reload
+  // Accelerometer Step-Bob & Shake-to-Reload
+  let bobPhase = 0;
   window.addEventListener('devicemotion', (e) => {
     const acc = e.accelerationIncludingGravity;
-    if (!acc || !state.inMatch || state.isDead || state.isReloading) return;
+    if (!acc || !state.inMatch || state.isDead) return;
     const mag = Math.sqrt((acc.x || 0) ** 2 + (acc.y || 0) ** 2 + (acc.z || 0) ** 2);
+
+    // Subtle walk step-bobbing when moving in real life
+    const motionDelta = Math.abs(mag - 9.81);
+    if (motionDelta > 0.6 && motionDelta < 12) {
+      bobPhase += 0.35;
+      const amp = Math.min(6, motionDelta * 0.9);
+      document.documentElement.style.setProperty('--bob-x', `${(Math.sin(bobPhase) * amp).toFixed(1)}px`);
+      document.documentElement.style.setProperty('--bob-y', `${(Math.abs(Math.cos(bobPhase)) * amp).toFixed(1)}px`);
+    } else {
+      document.documentElement.style.setProperty('--bob-x', '0px');
+      document.documentElement.style.setProperty('--bob-y', '0px');
+    }
+
+    if (state.isReloading) return;
     const now = performance.now();
     if (mag > 26 && now - state.lastShakeReloadTime > 1500) {
       const g = GUNS[state.currentGun];
@@ -698,8 +713,9 @@ const CombatFX = {
     const w = this.canvas.width;
     const h = this.canvas.height;
     const target = { x: w / 2, y: h / 2 };
-    const muzzle = state.isScoped ? { x: w * 0.5, y: h * 0.85 } : this.getAnchorCenter(el.muzzleAnchor, w * 0.68, h * 0.72);
-    const eject = state.isScoped ? { x: w * 0.7, y: h * 0.85 } : this.getAnchorCenter(el.ejectAnchor, w * 0.82, h * 0.74);
+    const inScopeOverlay = state.isScoped && Boolean(gun.hasScope);
+    const muzzle = inScopeOverlay ? { x: w * 0.5, y: h * 0.85 } : this.getAnchorCenter(el.muzzleAnchor, w * 0.68, h * 0.72);
+    const eject = inScopeOverlay ? { x: w * 0.7, y: h * 0.85 } : this.getAnchorCenter(el.ejectAnchor, w * 0.82, h * 0.74);
 
     const beamCount = gun.pelletSpread ? 5 : 1;
     for (let i = 0; i < beamCount; i++) {
@@ -711,7 +727,7 @@ const CombatFX = {
       });
     }
 
-    if (!state.isScoped) {
+    if (!inScopeOverlay) {
       this.flashes.push({ x: muzzle.x, y: muzzle.y, color: gun.color, radius: gun.id === 'shotgun' || gun.id === 'sniper' ? 68 : 44, life: 1 });
       for (let i = 0; i < gun.sparkCount; i++) {
         const angle = Math.PI + (Math.random() - 0.5) * 1.4;
@@ -1346,8 +1362,12 @@ function selectGun(gunId, playSound) {
   Object.entries(el.gunSvgs).forEach(([id, svg]) => svg.classList.toggle('active', id === gunId));
   el.wheelSlots.forEach((slot) => slot.classList.toggle('active', slot.dataset.gun === gunId));
 
-  el.btnScopeAds.classList.toggle('hidden', !g.hasScope);
-  if (!g.hasScope && state.isScoped) toggleScope(false);
+  el.btnScopeAds.textContent = g.hasScope ? 'SCOPE' : 'ADS';
+  el.btnScopeAds.classList.remove('hidden');
+  if (!g.hasScope && !el.sniperScopeOverlay.classList.contains('hidden')) {
+    el.sniperScopeOverlay.classList.add('hidden');
+    el.fpWeaponStage.classList.remove('scoped-hidden');
+  }
 
   updateAmmoHud();
   syncWeaponToFirebase();
@@ -1355,10 +1375,20 @@ function selectGun(gunId, playSound) {
 }
 
 function toggleScope(scoped) {
-  state.isScoped = scoped && Boolean(GUNS[state.currentGun].hasScope);
-  el.sniperScopeOverlay.classList.toggle('hidden', !state.isScoped);
-  el.fpWeaponStage.classList.toggle('scoped-hidden', state.isScoped);
+  const g = GUNS[state.currentGun];
+  state.isScoped = Boolean(scoped);
   el.btnScopeAds.classList.toggle('active', state.isScoped);
+  el.arCamera.classList.toggle('ads-zoom', state.isScoped);
+
+  if (g.hasScope) {
+    el.sniperScopeOverlay.classList.toggle('hidden', !state.isScoped);
+    el.fpWeaponStage.classList.toggle('scoped-hidden', state.isScoped);
+    el.fpWeaponStage.classList.remove('ads-active');
+  } else {
+    el.sniperScopeOverlay.classList.add('hidden');
+    el.fpWeaponStage.classList.remove('scoped-hidden');
+    el.fpWeaponStage.classList.toggle('ads-active', state.isScoped);
+  }
 }
 
 function updateAmmoHud() {
@@ -1427,6 +1457,10 @@ function triggerWeaponRecoil(gun) {
   el.fpWeaponRig.classList.remove('recoil-medium', 'recoil-high', 'recoil-heavy');
   void el.fpWeaponRig.offsetWidth;
   el.fpWeaponRig.classList.add(gun.recoilClass);
+
+  // Brief muzzle flash illumination across the photorealistic gun & gloved hands
+  el.fpWeaponStage.classList.add('muzzle-lit');
+  setTimeout(() => el.fpWeaponStage.classList.remove('muzzle-lit'), 85);
 }
 
 function triggerCrosshairPulse() {

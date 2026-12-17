@@ -24,6 +24,8 @@
   --sway-x: 0px;
   --sway-y: 0px;
   --sway-rot: 0deg;
+  --bob-x: 0px;
+  --bob-y: 0px;
   --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', 'Consolas', 'Courier New', monospace;
 
   --safe-top: env(safe-area-inset-top, 0px);
@@ -234,8 +236,9 @@ input[type="text"]:focus { border-color: var(--cyan); box-shadow: 0 0 14px rgba(
 
 #ar-camera {
   position: absolute; inset: 0; width: 100%; height: 100%;
-  object-fit: cover; z-index: 1; transition: opacity 0.3s ease;
+  object-fit: cover; z-index: 1; transition: opacity 0.3s ease, transform 0.22s ease;
 }
+#ar-camera.ads-zoom { transform: scale(1.16); }
 #ar-camera.camera-off { opacity: 0; pointer-events: none; }
 
 .cyber-grid-fallback {
@@ -252,27 +255,35 @@ input[type="text"]:focus { border-color: var(--cyan); box-shadow: 0 0 14px rgba(
 @keyframes gridScroll { from { background-position: 0 0; } to { background-position: 0 44px; } }
 .camera-fallback-tag { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -220%); font-size: 0.64rem; letter-spacing: 0.16em; color: rgba(0, 255, 204, 0.52); white-space: nowrap; }
 
-/* First-Person Weapon Stage (Lower-Right Landscape View with Gyro Tilt Parallax) */
+/* First-Person Photorealistic Weapon Stage (Flush Lower-Right Edge with Gyro Parallax + Step Bob) */
 .fp-weapon-stage {
   position: absolute;
-  right: calc(105px + var(--safe-right));
-  bottom: calc(12px + var(--safe-bottom));
-  width: 300px;
-  max-width: 44vw;
-  height: 178px;
+  right: -8px;
+  bottom: -6px;
+  width: 440px;
+  max-width: 58vw;
+  aspect-ratio: 16 / 10;
   z-index: 6;
   pointer-events: none;
-  perspective: 750px;
-  transition: opacity 0.15s ease;
+  perspective: 800px;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease, filter 0.08s ease;
+}
+
+.fp-weapon-stage.ads-active {
+  transform: translate3d(-14vw, -8vh, 0) scale(1.12);
 }
 
 .fp-weapon-stage.scoped-hidden { opacity: 0; }
 
+.fp-weapon-stage.muzzle-lit .fp-weapon-rig {
+  filter: drop-shadow(-8px 14px 18px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 22px var(--weapon-color)) brightness(1.38) contrast(1.08);
+}
+
 .fp-weapon-parallax {
   width: 100%;
   height: 100%;
-  transform: translate3d(var(--sway-x), var(--sway-y), 0) rotate(var(--sway-rot));
-  transition: transform 0.08s linear;
+  transform: translate3d(calc(var(--sway-x) + var(--bob-x)), calc(var(--sway-y) + var(--bob-y)), 0) rotate(var(--sway-rot));
+  transition: transform 0.07s linear;
 }
 
 .fp-weapon-rig {
@@ -280,45 +291,60 @@ input[type="text"]:focus { border-color: var(--cyan); box-shadow: 0 0 14px rgba(
   width: 100%;
   height: 100%;
   transform-origin: bottom right;
-  transform: rotate(-5deg) rotateY(-12deg);
-  animation: weaponIdleSway 3.2s ease-in-out infinite;
-  filter: drop-shadow(-8px 14px 16px rgba(0, 0, 0, 0.78));
+  transform: rotate(0deg);
+  animation: weaponIdleSway 3.4s ease-in-out infinite;
+  filter: drop-shadow(-10px 14px 18px rgba(0, 0, 0, 0.82));
+  transition: filter 0.07s ease;
 }
 
 @keyframes weaponIdleSway {
-  0%, 100% { transform: rotate(-5deg) rotateY(-12deg) translate(0px, 0px); }
-  50% { transform: rotate(-4.2deg) rotateY(-11deg) translate(-2px, 3px); }
+  0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
+  50% { transform: translate(-3px, 4px) rotate(0.5deg); }
 }
 
 .fp-weapon-rig.recoil-medium { animation: recoilMedium 0.14s ease-out; }
-.fp-weapon-rig.recoil-high { animation: recoilHigh 0.1s ease-out; }
-.fp-weapon-rig.recoil-heavy { animation: recoilHeavy 0.34s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.fp-weapon-rig.recoil-high { animation: recoilHigh 0.095s ease-out; }
+.fp-weapon-rig.recoil-heavy { animation: recoilHeavy 0.36s cubic-bezier(0.2, 0.8, 0.2, 1); }
 
 @keyframes recoilMedium {
-  0% { transform: rotate(-5deg) rotateY(-12deg) translate(0, 0); }
-  30% { transform: rotate(0deg) rotateY(-8deg) translate(16px, -12px); }
-  100% { transform: rotate(-5deg) rotateY(-12deg) translate(0, 0); }
+  0% { transform: translate(0, 0) rotate(0deg); }
+  30% { transform: translate(18px, -12px) rotate(3.2deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
 }
 @keyframes recoilHigh {
-  0% { transform: rotate(-5deg) rotateY(-12deg) translate(0, 0); }
-  35% { transform: rotate(-1deg) rotateY(-10deg) translate(10px, -9px); }
-  100% { transform: rotate(-5deg) rotateY(-12deg) translate(0, 0); }
+  0% { transform: translate(0, 0) rotate(0deg); }
+  35% { transform: translate(11px, -8px) rotate(2.1deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
 }
 @keyframes recoilHeavy {
-  0% { transform: rotate(-5deg) rotateY(-12deg) translate(0, 0); }
-  22% { transform: rotate(8deg) rotateY(-4deg) translate(28px, -24px); }
-  100% { transform: rotate(-5deg) rotateY(-12deg) translate(0, 0); }
+  0% { transform: translate(0, 0) rotate(0deg); }
+  20% { transform: translate(34px, -24px) rotate(6.5deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
 }
 
-.gun-svg { display: none; width: 100%; height: 100%; }
-.gun-svg.active { display: block; }
+.gun-img {
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: right bottom;
+}
+.gun-img.active { display: block; }
 
 .weapon-anchor { position: absolute; width: 4px; height: 4px; pointer-events: none; }
-.muzzle-anchor { left: 7%; top: 41%; }
-.eject-anchor { left: 66%; top: 34%; }
-.fp-weapon-stage[data-gun="mp5"] .muzzle-anchor { left: 15%; top: 46%; }
-.fp-weapon-stage[data-gun="sniper"] .muzzle-anchor { left: 2%; top: 44%; }
-.fp-weapon-stage[data-gun="shotgun"] .muzzle-anchor { left: 8%; top: 39%; }
+
+/* Exact muzzle tip & ejection port positions per photorealistic PNG */
+.fp-weapon-stage[data-gun="ar15"] .muzzle-anchor { left: 7%; top: 5%; }
+.fp-weapon-stage[data-gun="ar15"] .eject-anchor { left: 63%; top: 44%; }
+
+.fp-weapon-stage[data-gun="mp5"] .muzzle-anchor { left: 24%; top: 6%; }
+.fp-weapon-stage[data-gun="mp5"] .eject-anchor { left: 64%; top: 48%; }
+
+.fp-weapon-stage[data-gun="sniper"] .muzzle-anchor { left: 6%; top: 9%; }
+.fp-weapon-stage[data-gun="sniper"] .eject-anchor { left: 53%; top: 39%; }
+
+.fp-weapon-stage[data-gun="shotgun"] .muzzle-anchor { left: 4%; top: 6%; }
+.fp-weapon-stage[data-gun="shotgun"] .eject-anchor { left: 64%; top: 39%; }
 
 .combat-fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; }
 
@@ -601,10 +627,10 @@ input[type="text"]:focus { border-color: var(--cyan); box-shadow: 0 0 14px rgba(
 
 .btn-scope-ads {
   position: absolute; top: 50%; left: calc(16px + var(--safe-left)); transform: translateY(-50%);
-  color: var(--yellow); border-color: rgba(255, 221, 0, 0.6); font-family: var(--font-mono);
-  font-size: 0.66rem; font-weight: 800; padding: 9px 11px; cursor: pointer;
+  color: var(--cyan); border-color: rgba(0, 255, 204, 0.55); font-family: var(--font-mono);
+  font-size: 0.64rem; font-weight: 800; padding: 9px 11px; cursor: pointer;
 }
-.btn-scope-ads.active { background: rgba(255, 221, 0, 0.25); box-shadow: 0 0 16px rgba(255, 221, 0, 0.45); }
+.btn-scope-ads.active { background: rgba(0, 255, 204, 0.24); color: #ffffff; box-shadow: 0 0 16px rgba(0, 255, 204, 0.45); }
 
 /* =========================================================
    BOTTOM TWO-THUMB ROW (LEFT: THROWABLES | RIGHT: FIRE & WHEEL)
