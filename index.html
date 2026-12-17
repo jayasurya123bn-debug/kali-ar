@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Kali AR" />
-  <title>Kali AR — Tactical Web AR FPS</title>
+  <title>Kali AR — Landscape Tactical Web AR</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
@@ -21,24 +21,24 @@
     <div class="lobby-bg-grid" aria-hidden="true"></div>
     <div class="lobby-container">
       <header class="brand-header">
-        <div class="brand-badge">TACTICAL AR // FPS COMBAT LINK</div>
+        <div class="brand-badge">TACTICAL AR // LANDSCAPE FPS</div>
         <h1 class="brand-title">
           <span class="neon-cyan">KALI</span> <span class="neon-pink">AR</span>
         </h1>
-        <p class="brand-subtitle">FIRST-PERSON MULTIPLAYER LASER TAG</p>
+        <p class="brand-subtitle">GYRO + GPS MULTIPLAYER LASER TAG</p>
       </header>
 
       <div id="https-warning" class="alert-banner alert-warning hidden" role="alert">
-        <strong>HTTPS Required:</strong> Mobile browsers block Camera and GPS over plain <code>http://</code>. Deploy via HTTPS or test on <code>localhost</code>.
+        <strong>HTTPS Required:</strong> Mobile browsers block Camera, GPS, and Gyroscope over plain <code>http://</code>. Deploy via HTTPS or use <code>localhost</code>.
       </div>
 
       <div id="firebase-warning" class="alert-banner alert-info hidden" role="status">
-        <strong>Firebase Setup Needed:</strong> Paste your Firebase Console keys into <code>app.js</code> (<code>firebaseConfig</code>) to enable online rooms. Offline Test Arena works without Firebase.
+        <strong>Firebase Setup Needed:</strong> Paste your Firebase Console keys into <code>app.js</code> (<code>firebaseConfig</code>) to enable online rooms. Offline Test Arena works locally.
       </div>
 
       <div id="lobby-error" class="alert-banner alert-error hidden" role="alert"></div>
 
-      <!-- Callsign + Camera/GPS Permissions -->
+      <!-- Callsign + Camera / GPS / Motion Permissions -->
       <div class="glass-card">
         <div class="field-group">
           <label for="player-name-input" class="field-label">CALLSIGN / OPERATOR</label>
@@ -53,10 +53,10 @@
 
         <div class="hw-section">
           <button id="btn-enable-hw" type="button" class="btn btn-cyan btn-full">
-            ENABLE CAMERA &amp; GPS
+            ENABLE CAMERA, GPS &amp; MOTION
           </button>
 
-          <div class="status-badges-row">
+          <div class="status-badges-row status-badges-3">
             <div class="status-pill">
               <span class="status-label">CAM</span>
               <span id="cam-status-badge" class="badge badge-searching">Standby</span>
@@ -65,16 +65,15 @@
               <span class="status-label">GPS</span>
               <span id="gps-status-badge" class="badge badge-searching">Standby</span>
             </div>
+            <div class="status-pill">
+              <span class="status-label">GYRO</span>
+              <span id="gyro-status-badge" class="badge badge-searching">Standby</span>
+            </div>
           </div>
 
-          <label class="toggle-row" for="toggle-mock-gps-lobby">
-            <span>Mock GPS (Indoor/Desktop Radar)</span>
-            <input id="toggle-mock-gps-lobby" type="checkbox" class="cyber-switch" />
-          </label>
-
-          <label class="toggle-row" for="toggle-friendly-fire-lobby">
-            <span>Friendly Fire / Self-Test (Grenades)</span>
-            <input id="toggle-friendly-fire-lobby" type="checkbox" class="cyber-switch" />
+          <label class="toggle-row" for="toggle-test-mode-lobby">
+            <span>Mock GPS &amp; Friendly Fire (Test Mode)</span>
+            <input id="toggle-test-mode-lobby" type="checkbox" class="cyber-switch" />
           </label>
         </div>
       </div>
@@ -127,7 +126,7 @@
 
         <div class="lobby-actions">
           <button id="btn-start-match" type="button" class="btn btn-cyan btn-full hidden">
-            START MATCH
+            START MATCH (FULLSCREEN)
           </button>
           <div id="waiting-host-msg" class="waiting-msg hidden">
             Waiting for squad leader to start match...
@@ -141,9 +140,21 @@
   </section>
 
   <!-- =========================================================
-       SCREEN 2: FIRST-PERSON TACTICAL AR HUD
+       SCREEN 2: HORIZONTAL TWO-THUMB TACTICAL AR HUD
        ========================================================= -->
-  <section id="screen-game" class="screen" aria-label="Kali AR Tactical HUD">
+  <section id="screen-game" class="screen" aria-label="Kali AR Landscape Tactical HUD">
+    <!-- Portrait Rotate Prompt Overlay (Active only when portrait during gameplay) -->
+    <div id="rotate-overlay" class="rotate-overlay" aria-live="polite">
+      <div class="rotate-card glass-card">
+        <div class="rotate-phone-icon">📱</div>
+        <h2>ROTATE YOUR PHONE</h2>
+        <p>Kali AR is locked for horizontal two-thumb tactical combat.</p>
+        <button id="btn-rotate-fullscreen" type="button" class="btn btn-cyan">
+          ENTER FULLSCREEN LANDSCAPE
+        </button>
+      </div>
+    </div>
+
     <!-- Cyber-Grid Fallback -->
     <div id="cyber-grid-fallback" class="cyber-grid-fallback" aria-hidden="true">
       <div class="cyber-horizon"></div>
@@ -151,119 +162,92 @@
       <div id="camera-fallback-tag" class="camera-fallback-tag">TACTICAL GRID FALLBACK // NO CAMERA</div>
     </div>
 
-    <!-- Live Rear Camera -->
+    <!-- Fullscreen Rear Camera -->
     <video id="ar-camera" autoplay playsinline muted></video>
 
-    <!-- First-Person Realistic Tactical Weapon Stage (Lower Right) -->
+    <!-- First-Person Realistic Tactical Weapon Stage (Lower Right with Gyro Parallax) -->
     <div id="fp-weapon-stage" class="fp-weapon-stage" data-gun="ar15" aria-hidden="true">
-      <div id="fp-weapon-rig" class="fp-weapon-rig">
-        <!-- Muzzle & Ejection Anchors tracked by Combat FX Canvas -->
-        <div id="weapon-muzzle-anchor" class="weapon-anchor muzzle-anchor"></div>
-        <div id="weapon-eject-anchor" class="weapon-anchor eject-anchor"></div>
+      <div id="fp-weapon-parallax" class="fp-weapon-parallax">
+        <div id="fp-weapon-rig" class="fp-weapon-rig">
+          <div id="weapon-muzzle-anchor" class="weapon-anchor muzzle-anchor"></div>
+          <div id="weapon-eject-anchor" class="weapon-anchor eject-anchor"></div>
 
-        <!-- 1. Tactical Assault Rifle (AR-15 / Pulse Rifle) -->
-        <svg id="model-ar15" class="gun-svg active" viewBox="0 0 420 260" fill="none">
-          <defs>
-            <linearGradient id="metalDark" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#2c3340"/>
-              <stop offset="55%" stop-color="#151922"/>
-              <stop offset="100%" stop-color="#090b10"/>
-            </linearGradient>
-            <linearGradient id="gloveGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#262c36"/>
-              <stop offset="100%" stop-color="#11141b"/>
-            </linearGradient>
-          </defs>
-          <!-- Barrel & Tactical Muzzle Brake -->
-          <polygon points="36,102 128,90 128,108 38,116" fill="#1b2029" stroke="#3c4657" stroke-width="1.5"/>
-          <polygon points="18,99 42,97 44,117 20,119" fill="#0f131a" stroke="#ff5522" stroke-width="1.2"/>
-          <line x1="25" y1="100" x2="27" y2="117" stroke="#05070b" stroke-width="3"/>
-          <line x1="33" y1="99" x2="35" y2="117" stroke="#05070b" stroke-width="3"/>
-          <!-- M-LOK Handguard & Top Picatinny Rail -->
-          <polygon points="118,86 248,74 254,120 122,126" fill="url(#metalDark)" stroke="#445066" stroke-width="1.5"/>
-          <polygon points="122,78 265,64 268,75 124,88" fill="#232a36" stroke="#53627a" stroke-width="1"/>
-          <!-- Rail Teeth -->
-          <path d="M135,77 L145,76 M155,75 L165,74 M175,73 L185,72 M195,71 L205,70 M215,69 L225,68" stroke="#0b0e14" stroke-width="3"/>
-          <!-- Holo / Red-Dot Sight -->
-          <polygon points="196,42 246,37 254,67 192,72" fill="#171c25" stroke="#5b6a82" stroke-width="1.5"/>
-          <polygon points="205,46 239,43 243,61 203,64" fill="rgba(255,85,34,0.16)" stroke="#ff5522" stroke-width="1"/>
-          <circle cx="222" cy="54" r="2.2" fill="#ff5522"/>
-          <!-- Upper/Lower Receiver -->
-          <polygon points="246,72 355,66 368,128 242,138" fill="url(#metalDark)" stroke="#4b576d" stroke-width="1.6"/>
-          <!-- Ejection Port Accent -->
-          <polygon points="266,82 308,79 310,94 268,97" fill="#090c12" stroke="#667792" stroke-width="1"/>
-          <!-- Curved 30-Round Mag -->
-          <polygon points="248,136 286,133 272,218 232,214" fill="#171c26" stroke="#3c4657" stroke-width="1.5"/>
-          <line x1="252" y1="158" x2="278" y2="156" stroke="#ff5522" stroke-width="2" stroke-opacity="0.7"/>
-          <!-- Pistol Grip + Gloved Trigger Hand -->
-          <polygon points="318,132 354,130 374,230 330,234" fill="url(#gloveGrad)" stroke="#4a5568" stroke-width="1.5"/>
-          <path d="M312,136 Q300,154 324,162 L352,158" fill="none" stroke="#5d6b82" stroke-width="6" stroke-linecap="round"/>
-          <!-- Gloved Support Forehand -->
-          <polygon points="154,122 204,118 214,178 164,186" fill="url(#gloveGrad)" stroke="#4b5565" stroke-width="1.5"/>
-          <!-- Buffer Tube / Stock -->
-          <polygon points="354,74 420,70 420,122 364,124" fill="#12161e" stroke="#3b4557" stroke-width="1.5"/>
-        </svg>
+          <!-- 1. Tactical Assault Rifle (AR-15 / Pulse) -->
+          <svg id="model-ar15" class="gun-svg active" viewBox="0 0 420 260" fill="none">
+            <defs>
+              <linearGradient id="metalDark" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#2c3340"/>
+                <stop offset="55%" stop-color="#151922"/>
+                <stop offset="100%" stop-color="#090b10"/>
+              </linearGradient>
+              <linearGradient id="gloveGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#262c36"/>
+                <stop offset="100%" stop-color="#11141b"/>
+              </linearGradient>
+            </defs>
+            <polygon points="36,102 128,90 128,108 38,116" fill="#1b2029" stroke="#3c4657" stroke-width="1.5"/>
+            <polygon points="18,99 42,97 44,117 20,119" fill="#0f131a" stroke="#ff5522" stroke-width="1.2"/>
+            <line x1="25" y1="100" x2="27" y2="117" stroke="#05070b" stroke-width="3"/>
+            <line x1="33" y1="99" x2="35" y2="117" stroke="#05070b" stroke-width="3"/>
+            <polygon points="118,86 248,74 254,120 122,126" fill="url(#metalDark)" stroke="#445066" stroke-width="1.5"/>
+            <polygon points="122,78 265,64 268,75 124,88" fill="#232a36" stroke="#53627a" stroke-width="1"/>
+            <path d="M135,77 L145,76 M155,75 L165,74 M175,73 L185,72 M195,71 L205,70 M215,69 L225,68" stroke="#0b0e14" stroke-width="3"/>
+            <polygon points="196,42 246,37 254,67 192,72" fill="#171c25" stroke="#5b6a82" stroke-width="1.5"/>
+            <polygon points="205,46 239,43 243,61 203,64" fill="rgba(255,85,34,0.16)" stroke="#ff5522" stroke-width="1"/>
+            <circle cx="222" cy="54" r="2.2" fill="#ff5522"/>
+            <polygon points="246,72 355,66 368,128 242,138" fill="url(#metalDark)" stroke="#4b576d" stroke-width="1.6"/>
+            <polygon points="266,82 308,79 310,94 268,97" fill="#090c12" stroke="#667792" stroke-width="1"/>
+            <polygon points="248,136 286,133 272,218 232,214" fill="#171c26" stroke="#3c4657" stroke-width="1.5"/>
+            <line x1="252" y1="158" x2="278" y2="156" stroke="#ff5522" stroke-width="2" stroke-opacity="0.7"/>
+            <polygon points="318,132 354,130 374,230 330,234" fill="url(#gloveGrad)" stroke="#4a5568" stroke-width="1.5"/>
+            <path d="M312,136 Q300,154 324,162 L352,158" fill="none" stroke="#5d6b82" stroke-width="6" stroke-linecap="round"/>
+            <polygon points="154,122 204,118 214,178 164,186" fill="url(#gloveGrad)" stroke="#4b5565" stroke-width="1.5"/>
+            <polygon points="354,74 420,70 420,122 364,124" fill="#12161e" stroke="#3b4557" stroke-width="1.5"/>
+          </svg>
 
-        <!-- 2. Tactical SMG (MP5 Style) -->
-        <svg id="model-mp5" class="gun-svg" viewBox="0 0 420 260" fill="none">
-          <!-- Suppressor / Compact Muzzle -->
-          <polygon points="56,112 134,104 136,126 58,132" fill="#141820" stroke="#00ff88" stroke-width="1.3"/>
-          <!-- Receiver & Shroud -->
-          <polygon points="130,96 318,80 326,136 134,146" fill="#181d27" stroke="#445269" stroke-width="1.6"/>
-          <!-- Compact Reflex Sight -->
-          <polygon points="210,56 254,52 260,82 206,86" fill="#12161e" stroke="#00ff88" stroke-width="1.2"/>
-          <circle cx="232" cy="68" r="2.2" fill="#00ff88"/>
-          <!-- Curved MP5 Stick Mag -->
-          <polygon points="196,142 224,140 206,228 176,222" fill="#11151d" stroke="#3d495e" stroke-width="1.5"/>
-          <!-- Foregrip + Gloved Hand -->
-          <polygon points="146,140 184,138 192,196 150,200" fill="#1e242e" stroke="#4b586e" stroke-width="1.5"/>
-          <!-- Pistol Grip + Trigger Hand -->
-          <polygon points="274,136 310,134 332,230 288,236" fill="#1e242e" stroke="#4b586e" stroke-width="1.5"/>
-          <!-- Folding Wire Stock -->
-          <polygon points="322,90 420,86 420,126 326,128" fill="#10141c" stroke="#3d495e" stroke-width="1.5"/>
-        </svg>
+          <!-- 2. Tactical SMG (MP5) -->
+          <svg id="model-mp5" class="gun-svg" viewBox="0 0 420 260" fill="none">
+            <polygon points="56,112 134,104 136,126 58,132" fill="#141820" stroke="#00ff88" stroke-width="1.3"/>
+            <polygon points="130,96 318,80 326,136 134,146" fill="#181d27" stroke="#445269" stroke-width="1.6"/>
+            <polygon points="210,56 254,52 260,82 206,86" fill="#12161e" stroke="#00ff88" stroke-width="1.2"/>
+            <circle cx="232" cy="68" r="2.2" fill="#00ff88"/>
+            <polygon points="196,142 224,140 206,228 176,222" fill="#11151d" stroke="#3d495e" stroke-width="1.5"/>
+            <polygon points="146,140 184,138 192,196 150,200" fill="#1e242e" stroke="#4b586e" stroke-width="1.5"/>
+            <polygon points="274,136 310,134 332,230 288,236" fill="#1e242e" stroke="#4b586e" stroke-width="1.5"/>
+            <polygon points="322,90 420,86 420,126 326,128" fill="#10141c" stroke="#3d495e" stroke-width="1.5"/>
+          </svg>
 
-        <!-- 3. Heavy Sniper (Bolt-Action) -->
-        <svg id="model-sniper" class="gun-svg" viewBox="0 0 420 260" fill="none">
-          <!-- Long Fluted Barrel & Massive Muzzle Brake -->
-          <polygon points="8,108 170,94 172,108 10,120" fill="#191e28" stroke="#4d5b73" stroke-width="1.5"/>
-          <polygon points="2,103 28,101 30,123 4,125" fill="#0e1218" stroke="#ffdd00" stroke-width="1.4"/>
-          <!-- Long Magnified Scope -->
-          <polygon points="154,50 288,38 292,66 156,76" fill="#141821" stroke="#627391" stroke-width="1.6"/>
-          <polygon points="142,46 162,44 164,78 144,80" fill="#1d2330" stroke="#ffdd00" stroke-width="1.2"/>
-          <polygon points="282,36 306,34 308,68 284,70" fill="#1d2330" stroke="#ffdd00" stroke-width="1.2"/>
-          <!-- Scope Mounts -->
-          <rect x="184" y="68" width="12" height="18" fill="#232a36"/>
-          <rect x="248" y="62" width="12" height="18" fill="#232a36"/>
-          <!-- Chassis & Bolt Action -->
-          <polygon points="164,88 358,72 368,128 168,142" fill="#171c26" stroke="#4a576e" stroke-width="1.6"/>
-          <circle cx="294" cy="94" r="7" fill="#2b3342" stroke="#ffdd00" stroke-width="1.2"/>
-          <!-- Box Mag & Bipod -->
-          <polygon points="236,136 276,133 272,172 232,174" fill="#10141c" stroke="#3c475c" stroke-width="1.4"/>
-          <line x1="118" y1="120" x2="96" y2="164" stroke="#3c475c" stroke-width="4" stroke-linecap="round"/>
-          <!-- Gloved Hands -->
-          <polygon points="318,128 352,126 374,232 330,236" fill="#1e242e" stroke="#4d5a70" stroke-width="1.5"/>
-          <polygon points="360,82 420,78 420,132 366,134" fill="#12161e" stroke="#3c475c" stroke-width="1.5"/>
-        </svg>
+          <!-- 3. Heavy Sniper (Bolt-Action) -->
+          <svg id="model-sniper" class="gun-svg" viewBox="0 0 420 260" fill="none">
+            <polygon points="8,108 170,94 172,108 10,120" fill="#191e28" stroke="#4d5b73" stroke-width="1.5"/>
+            <polygon points="2,103 28,101 30,123 4,125" fill="#0e1218" stroke="#ffdd00" stroke-width="1.4"/>
+            <polygon points="154,50 288,38 292,66 156,76" fill="#141821" stroke="#627391" stroke-width="1.6"/>
+            <polygon points="142,46 162,44 164,78 144,80" fill="#1d2330" stroke="#ffdd00" stroke-width="1.2"/>
+            <polygon points="282,36 306,34 308,68 284,70" fill="#1d2330" stroke="#ffdd00" stroke-width="1.2"/>
+            <rect x="184" y="68" width="12" height="18" fill="#232a36"/>
+            <rect x="248" y="62" width="12" height="18" fill="#232a36"/>
+            <polygon points="164,88 358,72 368,128 168,142" fill="#171c26" stroke="#4a576e" stroke-width="1.6"/>
+            <circle cx="294" cy="94" r="7" fill="#2b3342" stroke="#ffdd00" stroke-width="1.2"/>
+            <polygon points="236,136 276,133 272,172 232,174" fill="#10141c" stroke="#3c475c" stroke-width="1.4"/>
+            <line x1="118" y1="120" x2="96" y2="164" stroke="#3c475c" stroke-width="4" stroke-linecap="round"/>
+            <polygon points="318,128 352,126 374,232 330,236" fill="#1e242e" stroke="#4d5a70" stroke-width="1.5"/>
+            <polygon points="360,82 420,78 420,132 366,134" fill="#12161e" stroke="#3c475c" stroke-width="1.5"/>
+          </svg>
 
-        <!-- 4. Combat Shotgun (Pump-Action) -->
-        <svg id="model-shotgun" class="gun-svg" viewBox="0 0 420 260" fill="none">
-          <!-- Heavy Barrel + Underbarrel Shell Tube -->
-          <polygon points="26,96 196,82 198,98 28,110" fill="#1a202b" stroke="#53627a" stroke-width="1.5"/>
-          <polygon points="36,110 198,98 200,114 38,124" fill="#12161f" stroke="#aa00ff" stroke-width="1.3"/>
-          <!-- Ribbed Pump Forend + Gloved Support Hand -->
-          <polygon points="118,108 202,102 208,136 122,142" fill="#252c38" stroke="#5c6c87" stroke-width="1.5"/>
-          <polygon points="134,132 194,128 202,190 142,196" fill="#1b2029" stroke="#4d5a70" stroke-width="1.5"/>
-          <!-- Receiver -->
-          <polygon points="196,80 332,70 340,128 198,138" fill="#171c26" stroke="#4d5a70" stroke-width="1.6"/>
-          <!-- Side Saddle Shells -->
-          <rect x="234" y="96" width="8" height="22" rx="2" fill="#aa00ff"/>
-          <rect x="246" y="95" width="8" height="22" rx="2" fill="#aa00ff"/>
-          <rect x="258" y="94" width="8" height="22" rx="2" fill="#aa00ff"/>
-          <!-- Grip & Stock -->
-          <polygon points="306,126 342,124 366,230 320,234" fill="#1d232d" stroke="#4d5a70" stroke-width="1.5"/>
-          <polygon points="336,80 420,76 420,136 340,134" fill="#12161e" stroke="#3c475c" stroke-width="1.5"/>
-        </svg>
+          <!-- 4. Combat Shotgun (Pump-Action) -->
+          <svg id="model-shotgun" class="gun-svg" viewBox="0 0 420 260" fill="none">
+            <polygon points="26,96 196,82 198,98 28,110" fill="#1a202b" stroke="#53627a" stroke-width="1.5"/>
+            <polygon points="36,110 198,98 200,114 38,124" fill="#12161f" stroke="#aa00ff" stroke-width="1.3"/>
+            <polygon points="118,108 202,102 208,136 122,142" fill="#252c38" stroke="#5c6c87" stroke-width="1.5"/>
+            <polygon points="134,132 194,128 202,190 142,196" fill="#1b2029" stroke="#4d5a70" stroke-width="1.5"/>
+            <polygon points="196,80 332,70 340,128 198,138" fill="#171c26" stroke="#4d5a70" stroke-width="1.6"/>
+            <rect x="234" y="96" width="8" height="22" rx="2" fill="#aa00ff"/>
+            <rect x="246" y="95" width="8" height="22" rx="2" fill="#aa00ff"/>
+            <rect x="258" y="94" width="8" height="22" rx="2" fill="#aa00ff"/>
+            <polygon points="306,126 342,124 366,230 320,234" fill="#1d232d" stroke="#4d5a70" stroke-width="1.5"/>
+            <polygon points="336,80 420,76 420,136 340,134" fill="#12161e" stroke="#3c475c" stroke-width="1.5"/>
+          </svg>
+        </div>
       </div>
     </div>
 
@@ -309,15 +293,15 @@
     </div>
 
     <!-- =========================================================
-         TACTICAL HUD VIEWPORT
+         TWO-THUMB HORIZONTAL HUD VIEWPORT
          ========================================================= -->
     <div id="hud-viewport" class="hud-viewport">
-      <!-- Top Row: Top-Left Radar + Top-Center/Right Header & Vitals -->
-      <div class="hud-top-cluster">
-        <!-- Top-Left Circular Cyberpunk GPS Mini-Radar -->
+      <!-- Top Row: Top-Left Radar | Top-Center Vitals & Angle | Top-Right Actions -->
+      <div class="hud-top-row">
+        <!-- Top-Left Circular GPS Mini-Radar -->
         <div class="radar-widget glass-panel">
           <div class="radar-canvas-wrap">
-            <canvas id="gps-radar" width="136" height="136"></canvas>
+            <canvas id="gps-radar" width="124" height="124"></canvas>
             <div id="radar-emp-static" class="radar-emp-static hidden">EMP JAM</div>
           </div>
           <div class="radar-meta-row">
@@ -325,50 +309,42 @@
             <span id="radar-gps-label" class="radar-gps-label">SEARCH</span>
             <span id="radar-distance-readout" class="radar-distance">--m</span>
           </div>
-          <button id="btn-toggle-mock-gps-hud" type="button" class="mock-gps-pill">
-            MOCK GPS: OFF
-          </button>
         </div>
 
-        <!-- Top-Center / Top-Right Info & Vitals -->
-        <div class="hud-top-right-col">
-          <header class="hud-status-card glass-panel">
-            <div class="hud-brand-row">
-              <span class="hud-brand-title"><span class="neon-cyan">KALI</span> <span class="neon-pink">AR</span></span>
-              <div class="hud-top-actions">
-                <button id="hud-room-badge" type="button" class="hud-chip" title="Tap to copy room code">#TEST</button>
-                <button id="btn-switch-camera" type="button" class="hud-icon-btn" title="Switch Camera">CAM</button>
-                <button id="btn-toggle-leaderboard" type="button" class="hud-icon-btn" title="Leaderboard">TOP</button>
-                <button id="btn-exit-match" type="button" class="hud-icon-btn hud-icon-danger" title="Exit">EXIT</button>
-              </div>
+        <!-- Top-Center Slim Status Bar -->
+        <div class="hud-center-cluster">
+          <div class="hud-center-bar glass-panel">
+            <div class="center-bar-top">
+              <span class="hud-brand-mini"><span class="neon-cyan">KALI</span> <span class="neon-pink">AR</span></span>
+              <span id="hud-angle-readout" class="angle-readout">HDG 000° | PITCH +0°</span>
+              <span id="hud-score-badge" class="score-pill">0 PTS</span>
+              <button id="hud-room-badge" type="button" class="hud-chip" title="Copy room code">#TEST</button>
             </div>
-
-            <div class="hud-gun-ammo-row">
-              <span id="hud-weapon-name" class="hud-weapon-name">ASSAULT RIFLE</span>
-              <span id="hud-ammo-count" class="hud-ammo-count">30 / 30</span>
-            </div>
-
-            <div class="vitals-block">
-              <div class="vital-row">
+            <div class="center-bar-bottom">
+              <div class="vital-inline">
                 <span class="vital-tag">HP</span>
                 <div class="vital-track"><div id="hp-fill" class="hp-fill" style="width:100%;"></div></div>
                 <span id="hp-value" class="vital-num">100</span>
               </div>
-              <div class="vital-row">
+              <div class="vital-inline">
                 <span class="vital-tag shield-tag">SHD</span>
                 <div class="vital-track"><div id="shield-fill" class="shield-fill" style="width:0%;"></div></div>
                 <span id="shield-value" class="vital-num">0</span>
               </div>
+              <div class="gun-ammo-inline">
+                <span id="hud-weapon-name" class="hud-weapon-name">ASSAULT RIFLE</span>
+                <span id="hud-ammo-count" class="hud-ammo-count">30/30</span>
+              </div>
             </div>
-          </header>
+          </div>
 
-          <!-- Compact Target Lock & Self-Test Strip -->
+          <!-- Compact Target Lock & Test Strip -->
           <div class="target-strip glass-panel">
             <select id="target-select" class="target-select" aria-label="Target Lock">
               <option value="">Free Fire (No Lock)</option>
             </select>
             <button id="btn-hit-test" type="button" class="btn-hit-test">HIT</button>
-            <button id="btn-toggle-friendly-fire-hud" type="button" class="mock-gps-pill compact-pill">SELF: OFF</button>
+            <button id="btn-toggle-test-hud" type="button" class="mock-gps-pill compact-pill">TEST: OFF</button>
             <select id="self-test-range" class="target-select compact-select" aria-label="Test Blast Range">
               <option value="2">2m</option>
               <option value="8">8m</option>
@@ -376,12 +352,21 @@
             </select>
           </div>
         </div>
+
+        <!-- Top-Right Utility Controls -->
+        <div class="hud-top-right glass-panel">
+          <button id="btn-switch-camera" type="button" class="hud-icon-btn" title="Switch Camera">CAM</button>
+          <button id="btn-fullscreen" type="button" class="hud-icon-btn" title="Fullscreen">FS</button>
+          <button id="btn-mute" type="button" class="hud-icon-btn" title="Mute Sound">SFX</button>
+          <button id="btn-toggle-leaderboard" type="button" class="hud-icon-btn" title="Leaderboard">TOP</button>
+          <button id="btn-exit-match" type="button" class="hud-icon-btn hud-icon-danger" title="Exit">EXIT</button>
+        </div>
       </div>
 
       <!-- Toast Notification -->
       <div id="hud-toast" class="hud-toast hidden" role="status"></div>
 
-      <!-- Center Tactical Reticle & Sniper Scope Toggle -->
+      <!-- Center Crosshair & Sniper Scope Toggle -->
       <div id="crosshair" class="crosshair" data-weapon="ar15" aria-hidden="true">
         <div class="ch-ring"></div>
         <div class="ch-tick ch-top"></div>
@@ -395,26 +380,12 @@
         SCOPE
       </button>
 
-      <!-- Bottom Tactical Controls -->
-      <footer class="hud-bottom-tactical">
-        <!-- Reload Bar -->
-        <div class="reload-row">
-          <div id="reload-bar-container" class="reload-bar-container hidden">
-            <div class="reload-text">RELOADING MAGAZINE...</div>
-            <div class="reload-track">
-              <div id="reload-progress-fill" class="reload-progress-fill"></div>
-            </div>
-          </div>
-          <button id="btn-reload" type="button" class="btn-reload glass-panel">
-            RELOAD [R]
-          </button>
-        </div>
-
-        <!-- Bottom Action Bar: Left Throwables/Gear | Center FIRE | Right Curved Weapon Wheel -->
-        <div class="tactical-controls-grid">
-          <!-- Bottom-Left: Throwable & Tactical Gear Inventory Row -->
-          <div class="throwables-inventory glass-panel" aria-label="Throwables and Gear">
-            <button type="button" class="inv-btn has-cooldown" data-kind="throwable" data-id="smoke" title="Smoke Bomb (15m)">
+      <!-- Bottom Two-Thumb Row -->
+      <footer class="hud-bottom-landscape">
+        <!-- Bottom-Left Thumb Zone: Horizontal Throwables & Gear Bar -->
+        <div class="bottom-left-zone">
+          <div class="throwables-row glass-panel" aria-label="Throwables and Gear">
+            <button type="button" class="inv-btn has-cooldown" data-kind="throwable" data-id="smoke" title="Smoke (15m)">
               <svg class="cd-ring-svg" viewBox="0 0 36 36"><circle class="cd-ring-bg" cx="18" cy="18" r="15"/><circle class="cd-ring-fg" cx="18" cy="18" r="15"/></svg>
               <span class="inv-code">SMK</span>
               <span class="inv-sub">15m</span>
@@ -424,36 +395,49 @@
               <span class="inv-code">FLS</span>
               <span class="inv-sub">12m</span>
             </button>
-            <button type="button" class="inv-btn has-cooldown" data-kind="throwable" data-id="emp" title="EMP Grenade (20m)">
+            <button type="button" class="inv-btn has-cooldown" data-kind="throwable" data-id="emp" title="EMP (20m)">
               <svg class="cd-ring-svg" viewBox="0 0 36 36"><circle class="cd-ring-bg" cx="18" cy="18" r="15"/><circle class="cd-ring-fg" cx="18" cy="18" r="15"/></svg>
               <span class="inv-code">EMP</span>
               <span class="inv-sub">20m</span>
             </button>
-            <button type="button" class="inv-btn has-cooldown" data-kind="throwable" data-id="frag" title="Frag Grenade (10m)">
+            <button type="button" class="inv-btn has-cooldown" data-kind="throwable" data-id="frag" title="Frag (10m)">
               <svg class="cd-ring-svg" viewBox="0 0 36 36"><circle class="cd-ring-bg" cx="18" cy="18" r="15"/><circle class="cd-ring-fg" cx="18" cy="18" r="15"/></svg>
               <span class="inv-code">FRG</span>
               <span class="inv-sub">10m</span>
             </button>
-            <button type="button" class="inv-btn has-cooldown" data-kind="tactical" data-id="shield" title="Tactical Shield (+50)">
+            <button type="button" class="inv-btn has-cooldown" data-kind="tactical" data-id="shield" title="Shield (+50)">
               <svg class="cd-ring-svg" viewBox="0 0 36 36"><circle class="cd-ring-bg" cx="18" cy="18" r="15"/><circle class="cd-ring-fg" cx="18" cy="18" r="15"/></svg>
               <span class="inv-code">SHD</span>
               <span class="inv-sub">+50</span>
             </button>
-            <button type="button" class="inv-btn has-cooldown" data-kind="tactical" data-id="medkit" title="Field Medkit (+40 HP)">
+            <button type="button" class="inv-btn has-cooldown" data-kind="tactical" data-id="medkit" title="Medkit (+40)">
               <svg class="cd-ring-svg" viewBox="0 0 36 36"><circle class="cd-ring-bg" cx="18" cy="18" r="15"/><circle class="cd-ring-fg" cx="18" cy="18" r="15"/></svg>
               <span class="inv-code">MED</span>
               <span class="inv-sub">+40</span>
             </button>
           </div>
+        </div>
 
-          <!-- Bottom-Center: Translucent Glowing Circular FIRE Button -->
-          <div class="fire-zone">
-            <button id="btn-fire" type="button" class="btn-fire" aria-label="Fire Weapon">
-              <span class="btn-fire-inner">FIRE</span>
-            </button>
+        <!-- Bottom-Center Reload Progress -->
+        <div class="bottom-center-zone">
+          <div id="reload-bar-container" class="reload-bar-container hidden">
+            <div class="reload-text">RELOADING...</div>
+            <div class="reload-track">
+              <div id="reload-progress-fill" class="reload-progress-fill"></div>
+            </div>
           </div>
+        </div>
 
-          <!-- Bottom-Right: Curved Radial / Wheel Weapon Selector -->
+        <!-- Bottom-Right Thumb Zone: FIRE + Reload + Curved Weapon Wheel -->
+        <div class="bottom-right-zone">
+          <button id="btn-reload" type="button" class="btn-reload glass-panel" title="Reload or flick phone down">
+            RLD
+          </button>
+
+          <button id="btn-fire" type="button" class="btn-fire" aria-label="Fire Weapon">
+            <span>FIRE</span>
+          </button>
+
           <div id="weapon-wheel" class="weapon-wheel" aria-label="Weapon Wheel">
             <button type="button" class="wheel-slot slot-ar15 active" data-gun="ar15">AR</button>
             <button type="button" class="wheel-slot slot-mp5" data-gun="mp5">SMG</button>

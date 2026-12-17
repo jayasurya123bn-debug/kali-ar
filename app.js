@@ -1,5 +1,5 @@
 /* ==========================================================================
-   KALI AR — FIRST-PERSON TACTICAL WEB AR MULTIPLAYER FPS
+   KALI AR — HORIZONTAL LANDSCAPE TWO-THUMB WEB AR FPS
    Vanilla JS + Firebase Realtime Database Compat SDK v10
    ========================================================================== */
 
@@ -7,6 +7,7 @@
  * --------------------------------------------------------------------------
  * FIREBASE CONFIGURATION (PASTE YOUR FIREBASE CONSOLE KEYS HERE)
  * --------------------------------------------------------------------------
+ * Replace these values with your own Firebase Console Web App keys if needed.
  */
 const firebaseConfig = {
   apiKey: "AIzaSyChajpav0nDLrI3s8GayJlRqRYqw3lx4Mk",
@@ -32,7 +33,7 @@ const BLAST_RADII = {
 };
 
 /* ==========================================================================
-   REALISTIC TACTICAL ARSENAL DEFINITIONS
+   TACTICAL WEAPONS, THROWABLES & GEAR
    ========================================================================== */
 const GUN_ORDER = ['ar15', 'mp5', 'sniper', 'shotgun'];
 
@@ -119,6 +120,7 @@ const state = {
   isHost: false,
   isSoloTest: false,
   inMatch: false,
+  isMuted: false,
 
   hp: 100,
   maxHp: 100,
@@ -130,12 +132,7 @@ const state = {
 
   currentGun: 'ar15',
   isScoped: false,
-  ammo: {
-    ar15: GUNS.ar15.maxAmmo,
-    mp5: GUNS.mp5.maxAmmo,
-    sniper: GUNS.sniper.maxAmmo,
-    shotgun: GUNS.shotgun.maxAmmo
-  },
+  ammo: { ar15: 30, mp5: 40, sniper: 5, shotgun: 6 },
   lastFireTime: 0,
   isReloading: false,
   reloadAnimFrame: null,
@@ -151,18 +148,30 @@ const state = {
   medkitIntervalId: null,
   medkitTimerId: null,
 
+  // Hardware & Sensors
   cameraStream: null,
   facingMode: 'environment',
   cameraStatus: 'Standby',
-
   gpsWatchId: null,
   gpsStatus: 'Standby',
-  mockGpsEnabled: false,
-  friendlyFireTest: false,
+  gyroStatus: 'Standby', // Standby | Active | Unavailable | Denied
+  gyroActive: false,
+
+  // Motion & Orientation
+  compassHeading: 0,
+  smoothedHeading: 0,
+  pitchDeg: 0,
+  rollDeg: 0,
+  lastHeadingSyncTime: 0,
+  lastSyncedHeading: 0,
+  lastShakeReloadTime: 0,
+
+  // Test Modes
+  testModeEnabled: false,
   mockGpsTimerId: null,
   location: { lat: null, lng: null, accuracy: null, heading: 0 },
-  compassHeading: 0,
 
+  // Multiplayer & Radar
   firebaseReady: false,
   db: null,
   players: {},
@@ -184,6 +193,8 @@ const el = {
   screenLobby: document.getElementById('screen-lobby'),
   screenGame: document.getElementById('screen-game'),
   screenEliminated: document.getElementById('screen-eliminated'),
+  rotateOverlay: document.getElementById('rotate-overlay'),
+  btnRotateFullscreen: document.getElementById('btn-rotate-fullscreen'),
 
   httpsWarning: document.getElementById('https-warning'),
   firebaseWarning: document.getElementById('firebase-warning'),
@@ -193,8 +204,8 @@ const el = {
   btnEnableHw: document.getElementById('btn-enable-hw'),
   camStatusBadge: document.getElementById('cam-status-badge'),
   gpsStatusBadge: document.getElementById('gps-status-badge'),
-  toggleMockGpsLobby: document.getElementById('toggle-mock-gps-lobby'),
-  toggleFriendlyFireLobby: document.getElementById('toggle-friendly-fire-lobby'),
+  gyroStatusBadge: document.getElementById('gyro-status-badge'),
+  toggleTestModeLobby: document.getElementById('toggle-test-mode-lobby'),
 
   roomEntryPanel: document.getElementById('room-entry-panel'),
   roomLobbyPanel: document.getElementById('room-lobby-panel'),
@@ -215,6 +226,7 @@ const el = {
   arCamera: document.getElementById('ar-camera'),
   cameraFallbackTag: document.getElementById('camera-fallback-tag'),
   fpWeaponStage: document.getElementById('fp-weapon-stage'),
+  fpWeaponParallax: document.getElementById('fp-weapon-parallax'),
   fpWeaponRig: document.getElementById('fp-weapon-rig'),
   muzzleAnchor: document.getElementById('weapon-muzzle-anchor'),
   ejectAnchor: document.getElementById('weapon-eject-anchor'),
@@ -239,10 +251,15 @@ const el = {
   hpFill: document.getElementById('hp-fill'),
   shieldValue: document.getElementById('shield-value'),
   shieldFill: document.getElementById('shield-fill'),
+  hudAngleReadout: document.getElementById('hud-angle-readout'),
+  hudScoreBadge: document.getElementById('hud-score-badge'),
   hudWeaponName: document.getElementById('hud-weapon-name'),
   hudAmmoCount: document.getElementById('hud-ammo-count'),
   hudRoomBadge: document.getElementById('hud-room-badge'),
+
   btnSwitchCamera: document.getElementById('btn-switch-camera'),
+  btnFullscreen: document.getElementById('btn-fullscreen'),
+  btnMute: document.getElementById('btn-mute'),
   btnToggleLeaderboard: document.getElementById('btn-toggle-leaderboard'),
   btnExitMatch: document.getElementById('btn-exit-match'),
 
@@ -251,11 +268,10 @@ const el = {
   radarGpsDot: document.getElementById('radar-gps-dot'),
   radarGpsLabel: document.getElementById('radar-gps-label'),
   radarDistanceReadout: document.getElementById('radar-distance-readout'),
-  btnToggleMockGpsHud: document.getElementById('btn-toggle-mock-gps-hud'),
 
   targetSelect: document.getElementById('target-select'),
   btnHitTest: document.getElementById('btn-hit-test'),
-  btnToggleFriendlyFireHud: document.getElementById('btn-toggle-friendly-fire-hud'),
+  btnToggleTestHud: document.getElementById('btn-toggle-test-hud'),
   selfTestRange: document.getElementById('self-test-range'),
   hudToast: document.getElementById('hud-toast'),
   crosshair: document.getElementById('crosshair'),
@@ -287,6 +303,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initFirebase();
   restoreInputs();
   bindEvents();
+  setupDesktopFallbackParallax();
   selectGun('ar15', false);
   updateHardwareBadges();
   CombatFX.init();
@@ -346,6 +363,191 @@ function restoreInputs() {
 }
 
 /* ==========================================================================
+   TRUE FULLSCREEN & LANDSCAPE LOCK
+   ========================================================================== */
+async function enterLandscapeFullscreen() {
+  const root = document.documentElement;
+  try {
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+      if (root.requestFullscreen) await root.requestFullscreen();
+      else if (root.webkitRequestFullscreen) root.webkitRequestFullscreen();
+    }
+  } catch (err) {
+    console.warn('Fullscreen request skipped:', err);
+  }
+
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock('landscape');
+    }
+  } catch (err) {
+    // Orientation lock is unsupported on desktop & iOS Safari; rotate overlay covers it
+    console.warn('Orientation lock unsupported:', err);
+  }
+}
+
+async function toggleFullscreen() {
+  if (document.fullscreenElement || document.webkitFullscreenElement) {
+    try {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch (_) {}
+  } else {
+    await enterLandscapeFullscreen();
+  }
+}
+
+/* ==========================================================================
+   MOBILE MOTION, GYROSCOPE & ACCELEROMETER SENSORS
+   ========================================================================== */
+async function requestMotionSensors() {
+  if (typeof DeviceOrientationEvent === 'undefined' && typeof DeviceMotionEvent === 'undefined') {
+    state.gyroStatus = 'Unavailable';
+    updateHardwareBadges();
+    return false;
+  }
+
+  try {
+    // iOS 13+ Safari explicit permission request inside user click
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const perm = await DeviceOrientationEvent.requestPermission();
+      if (perm !== 'granted') {
+        state.gyroStatus = 'Denied';
+        updateHardwareBadges();
+        showLobbyError('Motion/Gyro permission denied. Falling back to touch/mouse sway.');
+        return false;
+      }
+    }
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      await DeviceMotionEvent.requestPermission().catch(() => {});
+    }
+
+    attachMotionListeners();
+    return true;
+  } catch (err) {
+    console.warn('Motion permission error:', err);
+    state.gyroStatus = 'Denied';
+    updateHardwareBadges();
+    return false;
+  }
+}
+
+let motionListenersBound = false;
+function attachMotionListeners() {
+  if (motionListenersBound) return;
+  motionListenersBound = true;
+
+  let sensorTimeout = setTimeout(() => {
+    if (!state.gyroActive) {
+      state.gyroStatus = 'Unavailable';
+      updateHardwareBadges();
+    }
+  }, 1500);
+
+  window.addEventListener('deviceorientation', (e) => {
+    if (e.alpha == null && e.beta == null && e.gamma == null && typeof e.webkitCompassHeading !== 'number') {
+      return;
+    }
+    clearTimeout(sensorTimeout);
+    if (!state.gyroActive) {
+      state.gyroActive = true;
+      state.gyroStatus = 'Active';
+      updateHardwareBadges();
+    }
+
+    // Compass Heading (0-360°): iOS provides webkitCompassHeading; Android uses 360 - alpha
+    let rawHeading = 0;
+    if (typeof e.webkitCompassHeading === 'number') {
+      rawHeading = e.webkitCompassHeading;
+    } else if (typeof e.alpha === 'number') {
+      rawHeading = (360 - e.alpha) % 360;
+    }
+
+    // Smooth shortest-angle interpolation
+    const diff = ((rawHeading - state.smoothedHeading + 540) % 360) - 180;
+    state.smoothedHeading = (state.smoothedHeading + diff * 0.25 + 360) % 360;
+    state.compassHeading = Math.round(state.smoothedHeading);
+
+    // Pitch & Roll adjusted for landscape orientation
+    const angle = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+    const beta = e.beta || 0;
+    const gamma = e.gamma || 0;
+
+    let pitch = beta;
+    let roll = gamma;
+    if (angle === 90) {
+      pitch = -gamma;
+      roll = beta;
+    } else if (angle === -90 || angle === 270) {
+      pitch = gamma;
+      roll = -beta;
+    }
+
+    state.pitchDeg = Math.max(-89, Math.min(89, Math.round(pitch)));
+    state.rollDeg = Math.max(-45, Math.min(45, roll));
+
+    applyWeaponParallax(state.rollDeg * 0.45, (state.pitchDeg - 10) * 0.25, state.rollDeg * 0.14);
+    updateAngleHud();
+    maybeSyncHeadingToFirebase();
+  });
+
+  // Accelerometer Shake / Flick-to-Reload
+  window.addEventListener('devicemotion', (e) => {
+    const acc = e.accelerationIncludingGravity;
+    if (!acc || !state.inMatch || state.isDead || state.isReloading) return;
+    const mag = Math.sqrt((acc.x || 0) ** 2 + (acc.y || 0) ** 2 + (acc.z || 0) ** 2);
+    const now = performance.now();
+    if (mag > 26 && now - state.lastShakeReloadTime > 1500) {
+      const g = GUNS[state.currentGun];
+      if (state.ammo[g.id] < g.maxAmmo) {
+        state.lastShakeReloadTime = now;
+        startReload();
+        showHudToast('FLICK RELOAD!');
+      }
+    }
+  });
+}
+
+function setupDesktopFallbackParallax() {
+  window.addEventListener('mousemove', (e) => {
+    if (state.gyroActive || !state.inMatch) return;
+    const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+    const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+    state.compassHeading = Math.round((180 + nx * 90 + 360) % 360);
+    state.smoothedHeading = state.compassHeading;
+    state.pitchDeg = Math.round(-ny * 25);
+    applyWeaponParallax(-nx * 16, -ny * 12, nx * 4);
+    updateAngleHud();
+  });
+}
+
+function applyWeaponParallax(xPx, yPx, rotDeg) {
+  const cx = Math.max(-20, Math.min(20, xPx));
+  const cy = Math.max(-16, Math.min(16, yPx));
+  const cr = Math.max(-6, Math.min(6, rotDeg));
+  document.documentElement.style.setProperty('--sway-x', `${cx.toFixed(1)}px`);
+  document.documentElement.style.setProperty('--sway-y', `${cy.toFixed(1)}px`);
+  document.documentElement.style.setProperty('--sway-rot', `${cr.toFixed(2)}deg`);
+}
+
+function updateAngleHud() {
+  const hdgStr = String(state.compassHeading).padStart(3, '0');
+  const pitchSign = state.pitchDeg >= 0 ? '+' : '';
+  el.hudAngleReadout.textContent = `HDG ${hdgStr}° | PITCH ${pitchSign}${state.pitchDeg}°`;
+}
+
+function maybeSyncHeadingToFirebase() {
+  if (!state.selfPlayerRef || !state.roomCode || state.isSoloTest) return;
+  const now = performance.now();
+  const delta = Math.abs(state.compassHeading - state.lastSyncedHeading);
+  if (now - state.lastHeadingSyncTime > 550 && delta >= 5) {
+    state.lastHeadingSyncTime = now;
+    state.lastSyncedHeading = state.compassHeading;
+    state.selfPlayerRef.child('location/heading').set(state.compassHeading).catch(() => {});
+  }
+}
+
+/* ==========================================================================
    EVENT BINDINGS
    ========================================================================== */
 function bindEvents() {
@@ -357,23 +559,33 @@ function bindEvents() {
   el.btnEnableHw.addEventListener('click', async () => {
     SoundFX.unlock();
     clearLobbyError();
-    await Promise.all([requestCamera(), requestGps()]);
+    await Promise.all([requestCamera(), requestGps(), requestMotionSensors()]);
   });
 
-  el.toggleMockGpsLobby.addEventListener('change', (e) => setMockGpsMode(e.target.checked));
-  el.btnToggleMockGpsHud.addEventListener('click', () => setMockGpsMode(!state.mockGpsEnabled));
-
-  el.toggleFriendlyFireLobby.addEventListener('change', (e) => setFriendlyFireMode(e.target.checked));
-  el.btnToggleFriendlyFireHud.addEventListener('click', () => setFriendlyFireMode(!state.friendlyFireTest));
+  el.toggleTestModeLobby.addEventListener('change', (e) => setTestMode(e.target.checked));
+  el.btnToggleTestHud.addEventListener('click', () => setTestMode(!state.testModeEnabled));
 
   el.btnCreateRoom.addEventListener('click', () => { SoundFX.unlock(); createRoom(); });
   el.btnJoinRoom.addEventListener('click', () => { SoundFX.unlock(); joinRoom(); });
-  el.btnSoloTest.addEventListener('click', () => { SoundFX.unlock(); launchSoloTestArena(); });
+  el.btnSoloTest.addEventListener('click', async () => {
+    SoundFX.unlock();
+    await enterLandscapeFullscreen();
+    launchSoloTestArena();
+  });
 
   el.btnCopyCode.addEventListener('click', () => copyRoomCode(state.roomCode));
   el.hudRoomBadge.addEventListener('click', () => copyRoomCode(state.roomCode));
 
-  el.btnStartMatch.addEventListener('click', () => { SoundFX.unlock(); startMultiplayerMatch(); });
+  el.btnStartMatch.addEventListener('click', async () => {
+    SoundFX.unlock();
+    await enterLandscapeFullscreen();
+    startMultiplayerMatch();
+  });
+
+  el.btnRotateFullscreen.addEventListener('click', () => enterLandscapeFullscreen());
+  el.btnFullscreen.addEventListener('click', () => toggleFullscreen());
+  el.btnMute.addEventListener('click', () => toggleMute());
+
   el.btnLeaveRoom.addEventListener('click', () => leaveRoom());
   el.btnExitMatch.addEventListener('click', () => leaveRoom());
   el.btnSwitchCamera.addEventListener('click', () => switchCamera());
@@ -387,7 +599,6 @@ function bindEvents() {
     if (e.target === el.leaderboardModal) el.leaderboardModal.classList.add('hidden');
   });
 
-  // Fire button (tap + hold auto-spray)
   el.btnFire.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     SoundFX.unlock();
@@ -398,28 +609,19 @@ function bindEvents() {
   });
 
   el.btnReload.addEventListener('click', () => { SoundFX.unlock(); startReload(); });
-
-  el.btnScopeAds.addEventListener('click', () => {
-    SoundFX.unlock();
-    toggleScope(!state.isScoped);
-  });
+  el.btnScopeAds.addEventListener('click', () => { SoundFX.unlock(); toggleScope(!state.isScoped); });
 
   el.btnHitTest.addEventListener('click', () => {
     SoundFX.unlock();
     const targetId = el.targetSelect.value;
-    if (!targetId) {
-      showHudToast('Select a target first');
-      return;
-    }
+    if (!targetId) { showHudToast('Select a target first'); return; }
     onTargetHit(targetId);
   });
 
-  // Curved Weapon Wheel
   el.btnCycleWeapon.addEventListener('click', () => {
     SoundFX.unlock();
     const idx = GUN_ORDER.indexOf(state.currentGun);
-    const nextGun = GUN_ORDER[(idx + 1) % GUN_ORDER.length];
-    selectGun(nextGun, true);
+    selectGun(GUN_ORDER[(idx + 1) % GUN_ORDER.length], true);
   });
 
   el.wheelSlots.forEach((slot) => {
@@ -429,7 +631,6 @@ function bindEvents() {
     });
   });
 
-  // Bottom-left Throwables & Gear inventory
   el.invButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
       SoundFX.unlock();
@@ -439,7 +640,6 @@ function bindEvents() {
     });
   });
 
-  // Keyboard testing shortcuts
   document.addEventListener('keydown', (e) => {
     if (!state.inMatch || state.isDead) return;
     if (e.code === 'Space' && !e.repeat) {
@@ -454,11 +654,13 @@ function bindEvents() {
     }
   });
   document.addEventListener('keyup', (e) => { if (e.code === 'Space') stopHoldFire(); });
+}
 
-  window.addEventListener('deviceorientation', (e) => {
-    if (typeof e.webkitCompassHeading === 'number') state.compassHeading = e.webkitCompassHeading;
-    else if (typeof e.alpha === 'number') state.compassHeading = (360 - e.alpha) % 360;
-  });
+function toggleMute() {
+  state.isMuted = !state.isMuted;
+  el.btnMute.textContent = state.isMuted ? 'MUTE' : 'SFX';
+  el.btnMute.classList.toggle('muted', state.isMuted);
+  showHudToast(state.isMuted ? 'AUDIO MUTED' : 'AUDIO ENABLED');
 }
 
 /* ==========================================================================
@@ -488,9 +690,7 @@ const CombatFX = {
   getAnchorCenter(elem, fallbackX, fallbackY) {
     if (!elem) return { x: fallbackX, y: fallbackY };
     const r = elem.getBoundingClientRect();
-    if (r.width === 0 && r.height === 0 && r.left === 0 && r.top === 0) {
-      return { x: fallbackX, y: fallbackY };
-    }
+    if (r.width === 0 && r.height === 0 && r.left === 0 && r.top === 0) return { x: fallbackX, y: fallbackY };
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   },
 
@@ -498,79 +698,40 @@ const CombatFX = {
     const w = this.canvas.width;
     const h = this.canvas.height;
     const target = { x: w / 2, y: h / 2 };
-    const muzzle = state.isScoped
-      ? { x: w * 0.5, y: h * 0.85 }
-      : this.getAnchorCenter(el.muzzleAnchor, w * 0.68, h * 0.72);
-    const eject = state.isScoped
-      ? { x: w * 0.7, y: h * 0.85 }
-      : this.getAnchorCenter(el.ejectAnchor, w * 0.82, h * 0.74);
+    const muzzle = state.isScoped ? { x: w * 0.5, y: h * 0.85 } : this.getAnchorCenter(el.muzzleAnchor, w * 0.68, h * 0.72);
+    const eject = state.isScoped ? { x: w * 0.7, y: h * 0.85 } : this.getAnchorCenter(el.ejectAnchor, w * 0.82, h * 0.74);
 
-    // 1. Blazing Laser Tracer Beam (multi-pellet for Shotgun)
     const beamCount = gun.pelletSpread ? 5 : 1;
     for (let i = 0; i < beamCount; i++) {
       const spreadX = gun.pelletSpread ? (Math.random() - 0.5) * 64 : (Math.random() - 0.5) * 4;
       const spreadY = gun.pelletSpread ? (Math.random() - 0.5) * 64 : (Math.random() - 0.5) * 4;
       this.tracers.push({
-        x1: muzzle.x,
-        y1: muzzle.y,
-        x2: target.x + spreadX,
-        y2: target.y + spreadY,
-        color: gun.color,
-        width: gun.pelletSpread ? 3.5 : gun.beamWidth,
-        life: 1,
-        decay: gun.id === 'sniper' ? 0.05 : 0.09
+        x1: muzzle.x, y1: muzzle.y, x2: target.x + spreadX, y2: target.y + spreadY,
+        color: gun.color, width: gun.pelletSpread ? 3.5 : gun.beamWidth, life: 1, decay: gun.id === 'sniper' ? 0.05 : 0.09
       });
     }
 
-    // 2. Volumetric Muzzle Flash + Lens Flare
     if (!state.isScoped) {
-      this.flashes.push({
-        x: muzzle.x,
-        y: muzzle.y,
-        color: gun.color,
-        radius: gun.id === 'shotgun' || gun.id === 'sniper' ? 68 : 44,
-        life: 1
-      });
-
-      // Muzzle sparks
+      this.flashes.push({ x: muzzle.x, y: muzzle.y, color: gun.color, radius: gun.id === 'shotgun' || gun.id === 'sniper' ? 68 : 44, life: 1 });
       for (let i = 0; i < gun.sparkCount; i++) {
         const angle = Math.PI + (Math.random() - 0.5) * 1.4;
         const speed = 3 + Math.random() * 9;
         this.particles.push({
-          x: muzzle.x,
-          y: muzzle.y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - 1.5,
-          size: 1.5 + Math.random() * 2.5,
-          color: Math.random() > 0.4 ? gun.color : '#fff2b2',
-          life: 1,
-          decay: 0.05 + Math.random() * 0.04,
-          gravity: 0.18
+          x: muzzle.x, y: muzzle.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 1.5,
+          size: 1.5 + Math.random() * 2.5, color: Math.random() > 0.4 ? gun.color : '#fff2b2',
+          life: 1, decay: 0.05 + Math.random() * 0.04, gravity: 0.18
         });
       }
-
-      // Drifting muzzle smoke puffs
       for (let i = 0; i < 4; i++) {
         this.smokePuffs.push({
-          x: muzzle.x + (Math.random() - 0.5) * 10,
-          y: muzzle.y + (Math.random() - 0.5) * 10,
-          vx: (Math.random() - 0.65) * 1.4,
-          vy: -0.9 - Math.random() * 1.3,
-          radius: 10 + Math.random() * 14,
-          life: 0.65,
-          decay: 0.014
+          x: muzzle.x + (Math.random() - 0.5) * 10, y: muzzle.y + (Math.random() - 0.5) * 10,
+          vx: (Math.random() - 0.65) * 1.4, vy: -0.9 - Math.random() * 1.3,
+          radius: 10 + Math.random() * 14, life: 0.65, decay: 0.014
         });
       }
-
-      // Ejecting spinning shell casing
       this.shells.push({
-        x: eject.x,
-        y: eject.y,
-        vx: 2.8 + Math.random() * 2.8,
-        vy: -5.5 - Math.random() * 2.5,
-        angle: Math.random() * Math.PI,
-        spin: (Math.random() - 0.5) * 0.45,
-        life: 1
+        x: eject.x, y: eject.y, vx: 2.8 + Math.random() * 2.8, vy: -5.5 - Math.random() * 2.5,
+        angle: Math.random() * Math.PI, spin: (Math.random() - 0.5) * 0.45, life: 1
       });
     }
   },
@@ -583,15 +744,9 @@ const CombatFX = {
       const a = Math.random() * Math.PI * 2;
       const spd = 2.5 + Math.random() * 7;
       this.particles.push({
-        x: cx,
-        y: cy,
-        vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd,
-        size: 2 + Math.random() * 2.5,
-        color: Math.random() > 0.3 ? color : '#ffffff',
-        life: 1,
-        decay: 0.045,
-        gravity: 0.14
+        x: cx, y: cy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        size: 2 + Math.random() * 2.5, color: Math.random() > 0.3 ? color : '#ffffff',
+        life: 1, decay: 0.045, gravity: 0.14
       });
     }
   },
@@ -604,15 +759,9 @@ const CombatFX = {
       const a = Math.random() * Math.PI * 2;
       const spd = 3 + Math.random() * 14;
       this.particles.push({
-        x: cx,
-        y: cy,
-        vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd,
-        size: 3 + Math.random() * 5,
-        color: ['#ff3322', '#ffaa00', '#ff0055', '#ffffff'][i % 4],
-        life: 1,
-        decay: 0.025 + Math.random() * 0.02,
-        gravity: 0.22
+        x: cx, y: cy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        size: 3 + Math.random() * 5, color: ['#ff3322', '#ffaa00', '#ff0055', '#ffffff'][i % 4],
+        life: 1, decay: 0.025 + Math.random() * 0.02, gravity: 0.22
       });
     }
   },
@@ -623,109 +772,64 @@ const CombatFX = {
     const h = this.canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // 1. Muzzle Smoke Puffs
     this.smokePuffs = this.smokePuffs.filter((s) => s.life > 0);
     for (const s of this.smokePuffs) {
-      s.x += s.vx;
-      s.y += s.vy;
-      s.radius += 0.45;
-      s.life -= s.decay;
+      s.x += s.vx; s.y += s.vy; s.radius += 0.45; s.life -= s.decay;
       ctx.save();
       ctx.globalAlpha = Math.max(0, s.life * 0.45);
       const grad = ctx.createRadialGradient(s.x, s.y, 2, s.x, s.y, s.radius);
       grad.addColorStop(0, 'rgba(210, 220, 232, 0.7)');
       grad.addColorStop(1, 'rgba(130, 145, 165, 0)');
       ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
-    // 2. Laser Tracer Beams
     this.tracers = this.tracers.filter((t) => t.life > 0);
     for (const t of this.tracers) {
       ctx.save();
       ctx.globalAlpha = t.life;
       ctx.lineCap = 'round';
-      ctx.shadowColor = t.color;
-      ctx.shadowBlur = 22;
-      ctx.strokeStyle = t.color;
-      ctx.lineWidth = t.width * 2.2;
-      ctx.beginPath();
-      ctx.moveTo(t.x1, t.y1);
-      ctx.lineTo(t.x2, t.y2);
-      ctx.stroke();
-
-      // Glowing white inner laser core
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(1.5, t.width * 0.65);
-      ctx.stroke();
+      ctx.shadowColor = t.color; ctx.shadowBlur = 22;
+      ctx.strokeStyle = t.color; ctx.lineWidth = t.width * 2.2;
+      ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.5, t.width * 0.65); ctx.stroke();
       ctx.restore();
       t.life -= t.decay;
     }
 
-    // 3. Volumetric Muzzle Flash + Lens Flare
     this.flashes = this.flashes.filter((f) => f.life > 0);
     for (const f of this.flashes) {
       ctx.save();
       ctx.globalAlpha = f.life;
       const r = f.radius * (1.2 - f.life * 0.25);
       const grad = ctx.createRadialGradient(f.x, f.y, 2, f.x, f.y, r);
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(0.35, f.color);
-      grad.addColorStop(1, 'transparent');
+      grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.35, f.color); grad.addColorStop(1, 'transparent');
       ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, r, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Anamorphic lens flare streak
-      ctx.fillStyle = f.color;
-      ctx.globalAlpha = f.life * 0.55;
+      ctx.beginPath(); ctx.arc(f.x, f.y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = f.color; ctx.globalAlpha = f.life * 0.55;
       ctx.fillRect(f.x - r * 1.6, f.y - 2, r * 3.2, 4);
       ctx.restore();
       f.life -= 0.16;
     }
 
-    // 4. Ejected Brass Shell Casings
     this.shells = this.shells.filter((sh) => sh.life > 0 && sh.y < h + 40);
     for (const sh of this.shells) {
-      sh.x += sh.vx;
-      sh.y += sh.vy;
-      sh.vy += 0.36;
-      sh.angle += sh.spin;
-      sh.life -= 0.02;
-
+      sh.x += sh.vx; sh.y += sh.vy; sh.vy += 0.36; sh.angle += sh.spin; sh.life -= 0.02;
       ctx.save();
-      ctx.translate(sh.x, sh.y);
-      ctx.rotate(sh.angle);
-      ctx.globalAlpha = Math.max(0, sh.life);
-      ctx.fillStyle = '#e5b84b';
-      ctx.strokeStyle = '#785512';
-      ctx.lineWidth = 1;
-      ctx.fillRect(-5, -2.2, 10, 4.4);
-      ctx.strokeRect(-5, -2.2, 10, 4.4);
+      ctx.translate(sh.x, sh.y); ctx.rotate(sh.angle); ctx.globalAlpha = Math.max(0, sh.life);
+      ctx.fillStyle = '#e5b84b'; ctx.strokeStyle = '#785512'; ctx.lineWidth = 1;
+      ctx.fillRect(-5, -2.2, 10, 4.4); ctx.strokeRect(-5, -2.2, 10, 4.4);
       ctx.restore();
     }
 
-    // 5. Sparks & Explosion Particles
     this.particles = this.particles.filter((p) => p.life > 0);
     for (const p of this.particles) {
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += p.gravity;
-      p.life -= p.decay;
-
+      p.x += p.vx; p.y += p.vy; p.vy += p.gravity; p.life -= p.decay;
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life);
-      ctx.fillStyle = p.color;
-      ctx.shadowColor = p.color;
-      ctx.shadowBlur = 8;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = p.color; ctx.shadowColor = p.color; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
@@ -734,7 +838,7 @@ const CombatFX = {
 };
 
 /* ==========================================================================
-   LOBBY ALERTS & CAMERA / GPS
+   LOBBY ALERTS & CAMERA / GPS / TEST MODE
    ========================================================================== */
 function showLobbyError(msg) { el.lobbyError.textContent = msg; el.lobbyError.classList.remove('hidden'); }
 function clearLobbyError() { el.lobbyError.textContent = ''; el.lobbyError.classList.add('hidden'); }
@@ -803,7 +907,7 @@ async function switchCamera() {
 }
 
 function requestGps() {
-  if (state.mockGpsEnabled) {
+  if (state.testModeEnabled) {
     state.gpsStatus = 'Locked';
     updateHardwareBadges();
     return Promise.resolve(true);
@@ -821,12 +925,12 @@ function requestGps() {
     let settled = false;
     state.gpsWatchId = navigator.geolocation.watchPosition(
       (pos) => {
-        if (state.mockGpsEnabled) return;
+        if (state.testModeEnabled) return;
         state.location = {
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
           accuracy: Math.round(pos.coords.accuracy || 0),
-          heading: typeof pos.coords.heading === 'number' && !Number.isNaN(pos.coords.heading) ? pos.coords.heading : state.compassHeading
+          heading: state.compassHeading
         };
         state.gpsStatus = 'Locked';
         updateHardwareBadges();
@@ -834,7 +938,7 @@ function requestGps() {
         if (!settled) { settled = true; resolve(true); }
       },
       (err) => {
-        if (state.mockGpsEnabled) return;
+        if (state.testModeEnabled) return;
         state.gpsStatus = err.code === 1 ? 'Denied' : 'Searching';
         updateHardwareBadges();
         if (!settled) { settled = true; resolve(false); }
@@ -844,11 +948,11 @@ function requestGps() {
   });
 }
 
-function setMockGpsMode(enabled) {
-  state.mockGpsEnabled = enabled;
-  el.toggleMockGpsLobby.checked = enabled;
-  el.btnToggleMockGpsHud.textContent = enabled ? 'MOCK GPS: ON' : 'MOCK GPS: OFF';
-  el.btnToggleMockGpsHud.classList.toggle('active', enabled);
+function setTestMode(enabled) {
+  state.testModeEnabled = enabled;
+  el.toggleTestModeLobby.checked = enabled;
+  el.btnToggleTestHud.textContent = enabled ? 'TEST: ON' : 'TEST: OFF';
+  el.btnToggleTestHud.classList.toggle('active', enabled);
 
   if (state.mockGpsTimerId) { clearInterval(state.mockGpsTimerId); state.mockGpsTimerId = null; }
 
@@ -859,7 +963,7 @@ function setMockGpsMode(enabled) {
     }
     const baseLat = state.location.lat ?? 37.7749;
     const baseLng = state.location.lng ?? -122.4194;
-    state.location = { lat: baseLat, lng: baseLng, accuracy: 4, heading: 0 };
+    state.location = { lat: baseLat, lng: baseLng, accuracy: 4, heading: state.compassHeading };
     state.gpsStatus = 'Locked';
     seedMockTargets(baseLat, baseLng);
     updateHardwareBadges();
@@ -878,20 +982,13 @@ function setMockGpsMode(enabled) {
       }
       refreshTargetDropdown();
     }, 1000);
-    showHudToast('Mock GPS Active');
+    if (state.inMatch) showHudToast('Mock GPS & Friendly-Fire ON');
   } else {
     state.mockTargets = {};
     refreshTargetDropdown();
     requestGps();
+    if (state.inMatch) showHudToast('Test Mode OFF');
   }
-}
-
-function setFriendlyFireMode(enabled) {
-  state.friendlyFireTest = enabled;
-  el.toggleFriendlyFireLobby.checked = enabled;
-  el.btnToggleFriendlyFireHud.textContent = enabled ? 'SELF: ON' : 'SELF: OFF';
-  el.btnToggleFriendlyFireHud.classList.toggle('active', enabled);
-  if (state.inMatch) showHudToast(enabled ? 'Self-Test ON' : 'Self-Test OFF');
 }
 
 function seedMockTargets(baseLat, baseLng) {
@@ -905,11 +1002,12 @@ function seedMockTargets(baseLat, baseLng) {
 function updateHardwareBadges() {
   applyBadgeStyle(el.camStatusBadge, state.cameraStatus);
   applyBadgeStyle(el.gpsStatusBadge, state.gpsStatus);
+  applyBadgeStyle(el.gyroStatusBadge, state.gyroStatus);
 
   el.radarGpsDot.className = 'gps-dot';
   if (state.gpsStatus === 'Locked') {
     el.radarGpsDot.classList.add('gps-locked');
-    el.radarGpsLabel.textContent = state.mockGpsEnabled ? 'MOCK' : `±${state.location.accuracy ?? 0}m`;
+    el.radarGpsLabel.textContent = state.testModeEnabled ? 'MOCK' : `±${state.location.accuracy ?? 0}m`;
   } else if (state.gpsStatus === 'Denied') {
     el.radarGpsDot.classList.add('gps-denied');
     el.radarGpsLabel.textContent = 'DENIED';
@@ -922,13 +1020,13 @@ function updateHardwareBadges() {
 function applyBadgeStyle(badgeEl, status) {
   badgeEl.textContent = status;
   badgeEl.className = 'badge';
-  if (status === 'Locked') badgeEl.classList.add('badge-locked');
-  else if (status === 'Denied') badgeEl.classList.add('badge-denied');
+  if (status === 'Locked' || status === 'Active') badgeEl.classList.add('badge-locked');
+  else if (status === 'Denied' || status === 'Unavailable') badgeEl.classList.add('badge-denied');
   else badgeEl.classList.add('badge-searching');
 }
 
 /* ==========================================================================
-   HAVERSINE FORMULA, BEARING & RADAR SHOCKWAVE RINGS
+   HAVERSINE FORMULA, BEARING & COMPASS-ROTATED GPS MINI-RADAR
    ========================================================================== */
 function toRad(deg) { return (deg * Math.PI) / 180; }
 function toDeg(rad) { return (rad * 180) / Math.PI; }
@@ -951,7 +1049,7 @@ function offsetLatMeters(lat, meters) { return lat + meters / 111320; }
 
 function getAllCombinedTargets() {
   const combined = { ...state.players };
-  if (state.mockGpsEnabled || state.isSoloTest) Object.assign(combined, state.mockTargets);
+  if (state.testModeEnabled || state.isSoloTest) Object.assign(combined, state.mockTargets);
   return combined;
 }
 
@@ -959,11 +1057,8 @@ function addRadarShockwave(type, origin, radiusMeters) {
   const def = THROWABLES[type];
   if (!def || !origin) return;
   state.radarShockwaves.push({
-    color: def.color,
-    origin,
-    maxRadiusMeters: radiusMeters || def.radiusMeters,
-    startTime: performance.now(),
-    durationMs: 2200
+    color: def.color, origin, maxRadiusMeters: radiusMeters || def.radiusMeters,
+    startTime: performance.now(), durationMs: 2200
   });
 }
 
@@ -982,9 +1077,7 @@ function startRadarLoop() {
     bgGrad.addColorStop(0, 'rgba(0, 255, 204, 0.14)');
     bgGrad.addColorStop(1, 'rgba(2, 10, 14, 0.92)');
     ctx.fillStyle = bgGrad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.fill();
 
     ctx.strokeStyle = 'rgba(0, 255, 204, 0.24)';
     ctx.lineWidth = 1;
@@ -994,18 +1087,25 @@ function startRadarLoop() {
     ctx.moveTo(cx, cy - radius); ctx.lineTo(cx, cy + radius);
     ctx.stroke();
 
+    // Forward field-of-view cone pointing UP (direction player faces)
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 255, 204, 0.09)';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, radius, toRad(-120), toRad(-60));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Scanner sweep
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(state.radarSweepAngle);
     const sweepGrad = ctx.createLinearGradient(0, 0, radius, 0);
-    sweepGrad.addColorStop(0, 'rgba(0, 255, 204, 0.32)');
+    sweepGrad.addColorStop(0, 'rgba(0, 255, 204, 0.3)');
     sweepGrad.addColorStop(1, 'rgba(0, 255, 204, 0.02)');
     ctx.fillStyle = sweepGrad;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(0, 0, radius, -0.35, 0.05);
-    ctx.closePath();
-    ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, radius, -0.35, 0.05); ctx.closePath(); ctx.fill();
     ctx.restore();
 
     let nearestDist = null;
@@ -1026,7 +1126,19 @@ function startRadarLoop() {
       }
     }
 
-    const headingOffset = state.compassHeading || state.location.heading || 0;
+    // Rotate radar world by smoothed compass heading so UP = physical facing direction
+    const headingOffset = state.smoothedHeading || 0;
+
+    // North indicator tick around outer rim
+    const northRad = toRad(0 - headingOffset - 90);
+    const nx = cx + Math.cos(northRad) * (radius - 3);
+    const ny = cy + Math.sin(northRad) * (radius - 3);
+    ctx.fillStyle = '#ffdd00';
+    ctx.font = 'bold 8px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('N', nx, ny);
+
     const now = performance.now();
     state.radarShockwaves = state.radarShockwaves.filter((sw) => now - sw.startTime < sw.durationMs);
 
@@ -1045,11 +1157,8 @@ function startRadarLoop() {
         ctx.strokeStyle = sw.color;
         ctx.globalAlpha = Math.max(0, 1 - progress);
         ctx.lineWidth = 2.5;
-        ctx.shadowColor = sw.color;
-        ctx.shadowBlur = 10;
-        ctx.beginPath();
-        ctx.arc(sx, sy, wavePx, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.shadowColor = sw.color; ctx.shadowBlur = 10;
+        ctx.beginPath(); ctx.arc(sx, sy, wavePx, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
     }
@@ -1063,23 +1172,14 @@ function startRadarLoop() {
       const dotColor = isSelected ? '#ffdd00' : (pt.player.hp <= 0 ? '#666' : '#ff0055');
 
       ctx.save();
-      ctx.fillStyle = dotColor;
-      ctx.shadowColor = dotColor;
-      ctx.shadowBlur = 10;
-      ctx.beginPath();
-      ctx.arc(px, py, isSelected ? 4.8 : 3.8, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.fillStyle = dotColor; ctx.shadowColor = dotColor; ctx.shadowBlur = 10;
+      ctx.beginPath(); ctx.arc(px, py, isSelected ? 4.8 : 3.8, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
     ctx.save();
-    ctx.fillStyle = '#00ffcc';
-    ctx.shadowColor = '#00ffcc';
-    ctx.shadowBlur = 8;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy - 5); ctx.lineTo(cx - 4, cy + 4); ctx.lineTo(cx + 4, cy + 4);
-    ctx.closePath();
-    ctx.fill();
+    ctx.fillStyle = '#00ffcc'; ctx.shadowColor = '#00ffcc'; ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.moveTo(cx, cy - 5); ctx.lineTo(cx - 4, cy + 4); ctx.lineTo(cx + 4, cy + 4); ctx.closePath(); ctx.fill();
     ctx.restore();
 
     el.radarDistanceReadout.textContent = nearestDist !== null
@@ -1092,12 +1192,13 @@ function startRadarLoop() {
 }
 
 /* ==========================================================================
-   REALISTIC WEB AUDIO API SOUND DESIGN (NO MP3s)
+   WEB AUDIO API SOUND DESIGN (RESPECTS MUTE)
    ========================================================================== */
 const SoundFX = {
   ctx: null,
 
   ensureContext() {
+    if (state.isMuted) return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) this.ctx = new AudioCtx();
@@ -1106,28 +1207,24 @@ const SoundFX = {
     return this.ctx;
   },
 
-  unlock() { this.ensureContext(); },
+  unlock() { if (!state.isMuted) this.ensureContext(); },
 
   playFire(gunId) {
     const ctx = this.ensureContext();
     if (!ctx) return;
     if (gunId === 'ar15') {
-      // Crisp mechanical rifle pop + laser crack
       this._sweep(950, 140, 0.09, 'sawtooth', 0.22);
       this._sweep(190, 55, 0.11, 'triangle', 0.3);
       this._noiseBurst(0.06, 3200, 0.24);
     } else if (gunId === 'mp5') {
-      // Fast metallic cyclic SMG burst
       this._sweep(1180, 260, 0.055, 'square', 0.16);
       this._noiseBurst(0.045, 4200, 0.18);
     } else if (gunId === 'sniper') {
-      // Heavy explosive thud + piercing supersonic crack + mechanical bolt click
       this._sweep(2200, 90, 0.28, 'sawtooth', 0.26);
       this._sweep(145, 32, 0.42, 'sine', 0.48);
       this._noiseBurst(0.22, 1800, 0.36);
       setTimeout(() => this._sweep(650, 900, 0.06, 'triangle', 0.12), 420);
     } else if (gunId === 'shotgun') {
-      // Heavy shotgun blast + pump clack-clack
       this._sweep(260, 38, 0.32, 'sawtooth', 0.36);
       this._noiseBurst(0.24, 1500, 0.42);
       setTimeout(() => {
@@ -1138,7 +1235,7 @@ const SoundFX = {
   },
 
   playReload() {
-    this.ensureContext();
+    if (!this.ensureContext()) return;
     this._sweep(340, 200, 0.05, 'square', 0.12);
     setTimeout(() => this._sweep(420, 960, 0.18, 'sine', 0.16), 220);
   },
@@ -1151,18 +1248,15 @@ const SoundFX = {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       const t = now + idx * 0.045;
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.22, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+      osc.type = 'sine'; osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.22, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
       osc.connect(gain).connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.08);
+      osc.start(t); osc.stop(t + 0.08);
     });
   },
 
-  playDamageAlert() { this.ensureContext(); this._sweep(210, 88, 0.28, 'sawtooth', 0.34); },
-  playSmokeHiss() { this.ensureContext(); this._noiseBurst(1.4, 2400, 0.22); },
+  playDamageAlert() { if (this.ensureContext()) this._sweep(210, 88, 0.28, 'sawtooth', 0.34); },
+  playSmokeHiss() { if (this.ensureContext()) this._noiseBurst(1.4, 2400, 0.22); },
 
   playFlashbangRing() {
     const ctx = this.ensureContext();
@@ -1171,21 +1265,17 @@ const SoundFX = {
     this._noiseBurst(0.24, 3400, 0.32);
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(3450, now);
-    gain.gain.setValueAtTime(0.2, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 3.2);
+    osc.type = 'sine'; osc.frequency.setValueAtTime(3450, now);
+    gain.gain.setValueAtTime(0.2, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 3.2);
     osc.connect(gain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 3.25);
+    osc.start(now); osc.stop(now + 3.25);
   },
 
-  playEmpZap() { this.ensureContext(); this._sweep(1650, 52, 0.55, 'sawtooth', 0.3); this._noiseBurst(0.32, 1400, 0.2); },
-  playFragExplosion() { this.ensureContext(); this._sweep(140, 26, 0.65, 'sine', 0.48); this._noiseBurst(0.55, 920, 0.4); },
+  playEmpZap() { if (this.ensureContext()) { this._sweep(1650, 52, 0.55, 'sawtooth', 0.3); this._noiseBurst(0.32, 1400, 0.2); } },
+  playFragExplosion() { if (this.ensureContext()) { this._sweep(140, 26, 0.65, 'sine', 0.48); this._noiseBurst(0.55, 920, 0.4); } },
 
   playShieldHum() {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
+    if (!this.ensureContext()) return;
     [220, 330, 440].forEach((f) => this._sweep(f, f * 1.25, 0.38, 'sine', 0.1));
   },
 
@@ -1197,19 +1287,16 @@ const SoundFX = {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       const t = now + idx * 0.08;
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.16, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.type = 'sine'; osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.16, t); gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
       osc.connect(gain).connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.26);
+      osc.start(t); osc.stop(t + 0.26);
     });
   },
 
   _sweep(startHz, endHz, durSec, waveType, vol) {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || state.isMuted) return;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -1219,13 +1306,12 @@ const SoundFX = {
     gain.gain.setValueAtTime(vol, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + durSec);
     osc.connect(gain).connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + durSec + 0.02);
+    osc.start(now); osc.stop(now + durSec + 0.02);
   },
 
   _noiseBurst(durationSec, cutoffHz, volume) {
     const ctx = this.ctx;
-    if (!ctx) return;
+    if (!ctx || state.isMuted) return;
     const bufferSize = Math.floor(ctx.sampleRate * durationSec);
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -1233,8 +1319,7 @@ const SoundFX = {
     const noise = ctx.createBufferSource();
     noise.buffer = buffer;
     const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = cutoffHz;
+    filter.type = 'lowpass'; filter.frequency.value = cutoffHz;
     const gain = ctx.createGain();
     const now = ctx.currentTime;
     gain.gain.setValueAtTime(volume, now);
@@ -1261,7 +1346,6 @@ function selectGun(gunId, playSound) {
   Object.entries(el.gunSvgs).forEach(([id, svg]) => svg.classList.toggle('active', id === gunId));
   el.wheelSlots.forEach((slot) => slot.classList.toggle('active', slot.dataset.gun === gunId));
 
-  // Scope button only for Heavy Sniper
   el.btnScopeAds.classList.toggle('hidden', !g.hasScope);
   if (!g.hasScope && state.isScoped) toggleScope(false);
 
@@ -1279,15 +1363,12 @@ function toggleScope(scoped) {
 
 function updateAmmoHud() {
   const g = GUNS[state.currentGun];
-  el.hudAmmoCount.textContent = state.isReloading ? 'RELOAD' : `${state.ammo[g.id]} / ${g.maxAmmo}`;
+  el.hudAmmoCount.textContent = state.isReloading ? 'RELOAD' : `${state.ammo[g.id]}/${g.maxAmmo}`;
 }
 
 function startFire() {
   if (!state.inMatch || state.isDead || state.isReloading) return;
-  if (state.isEmpJammed) {
-    showHudToast('WEAPONS JAMMED BY EMP!');
-    return;
-  }
+  if (state.isEmpJammed) { showHudToast('WEAPONS JAMMED BY EMP!'); return; }
 
   const g = GUNS[state.currentGun];
   state.isHoldingFire = true;
@@ -1319,11 +1400,7 @@ function fireGunOnce() {
   const now = performance.now();
   if (now - state.lastFireTime < g.fireRateMs) return;
 
-  if (state.ammo[g.id] <= 0) {
-    stopHoldFire();
-    startReload();
-    return;
-  }
+  if (state.ammo[g.id] <= 0) { stopHoldFire(); startReload(); return; }
 
   state.lastFireTime = now;
   state.ammo[g.id] -= 1;
@@ -1342,9 +1419,7 @@ function fireGunOnce() {
 
   if (state.ammo[g.id] <= 0) {
     stopHoldFire();
-    setTimeout(() => {
-      if (state.inMatch && !state.isDead && state.ammo[g.id] <= 0) startReload();
-    }, 150);
+    setTimeout(() => { if (state.inMatch && !state.isDead && state.ammo[g.id] <= 0) startReload(); }, 150);
   }
 }
 
@@ -1399,7 +1474,7 @@ function startReload() {
 }
 
 /* ==========================================================================
-   COOLDOWNS, THROWABLES (GPS BLAST RADIUS) & TACTICAL GEAR
+   COOLDOWNS, THROWABLES (SCALED FRAG + GPS BLAST) & TACTICAL GEAR
    ========================================================================== */
 function setCooldown(id, ms) { state.cooldowns[id] = performance.now() + ms; }
 function getCooldownRemaining(id) { return Math.max(0, (state.cooldowns[id] || 0) - performance.now()); }
@@ -1431,14 +1506,8 @@ async function throwGrenade(type) {
   if (!def) return;
 
   const rem = getCooldownRemaining(type);
-  if (rem > 0) {
-    showHudToast(`${def.name} cooling down (${Math.ceil(rem / 1000)}s)`);
-    return;
-  }
-  if (state.location.lat == null || state.location.lng == null) {
-    showHudToast('Enable GPS or Mock GPS first');
-    return;
-  }
+  if (rem > 0) { showHudToast(`${def.name} cooling down (${Math.ceil(rem / 1000)}s)`); return; }
+  if (state.location.lat == null || state.location.lng == null) { showHudToast('Enable GPS or Test Mode first'); return; }
 
   setCooldown(type, def.cooldownMs);
   if (navigator.vibrate) navigator.vibrate(45);
@@ -1451,7 +1520,7 @@ async function throwGrenade(type) {
   if (lockedId && combined[lockedId] && combined[lockedId].location && combined[lockedId].location.lat != null) {
     originLat = combined[lockedId].location.lat;
     originLng = combined[lockedId].location.lng;
-  } else if (state.friendlyFireTest) {
+  } else if (state.testModeEnabled) {
     originLat = offsetLatMeters(state.location.lat, Number(el.selfTestRange.value || 2));
   }
 
@@ -1469,12 +1538,12 @@ async function throwGrenade(type) {
   if (state.roomEventsRef && !state.isSoloTest) {
     try {
       const pushed = await state.roomEventsRef.push(eventPayload);
-      if (state.friendlyFireTest) handleIncomingEvent(pushed.key, { ...eventPayload, createdAt: Date.now() }, true);
+      if (state.testModeEnabled) handleIncomingEvent(pushed.key, { ...eventPayload, createdAt: Date.now() }, true);
     } catch (err) {
       console.warn('Event push failed:', err);
     }
   } else {
-    handleIncomingEvent('local_' + Date.now() + '_' + Math.random(), eventPayload, state.friendlyFireTest);
+    handleIncomingEvent('local_' + Date.now() + '_' + Math.random(), eventPayload, state.testModeEnabled);
   }
 }
 
@@ -1485,7 +1554,7 @@ function handleIncomingEvent(eventId, event, allowSelf = false) {
   state.processedEventIds.add(eventId);
   addRadarShockwave(event.type, event.origin, event.radiusMeters);
 
-  if (event.senderId === state.playerId && !allowSelf && !state.friendlyFireTest) return;
+  if (event.senderId === state.playerId && !allowSelf && !state.testModeEnabled) return;
   if (state.location.lat == null || state.location.lng == null) return;
 
   const distance = haversineDistance(state.location.lat, state.location.lng, event.origin.lat, event.origin.lng);
@@ -1531,10 +1600,11 @@ function handleIncomingEvent(eventId, event, allowSelf = false) {
     }, def.durationMs);
     showHudToast(`EMP HIT (${roundedDist}m)!`);
   } else if (event.type === 'frag') {
+    const fragDmg = distance <= 5 ? 50 : 25;
     SoundFX.playFragExplosion();
     CombatFX.spawnFragExplosion();
     if (navigator.vibrate) navigator.vibrate([180, 60, 220]);
-    applyDamageLocallyAndSync(50, `${event.senderName || 'Hostile'} (Frag ${roundedDist}m)`);
+    applyDamageLocallyAndSync(fragDmg, `${event.senderName || 'Hostile'} (Frag ${roundedDist}m)`);
   }
 }
 
@@ -1542,10 +1612,7 @@ function activateTactical(id) {
   const def = TACTICAL[id];
   if (!def) return;
   const rem = getCooldownRemaining(id);
-  if (rem > 0) {
-    showHudToast(`${def.name} cooling down (${Math.ceil(rem / 1000)}s)`);
-    return;
-  }
+  if (rem > 0) { showHudToast(`${def.name} cooling down (${Math.ceil(rem / 1000)}s)`); return; }
   setCooldown(id, def.cooldownMs);
 
   if (id === 'shield') {
@@ -1593,11 +1660,7 @@ function activateTactical(id) {
    ========================================================================== */
 function getValidatedPlayerName() {
   const name = el.playerNameInput.value.trim();
-  if (!name) {
-    showLobbyError('Please enter a Callsign first.');
-    el.playerNameInput.focus();
-    return null;
-  }
+  if (!name) { showLobbyError('Please enter a Callsign first.'); el.playerNameInput.focus(); return null; }
   state.playerName = name;
   localStorage.setItem('kali_player_name', name);
   return name;
@@ -1615,11 +1678,7 @@ async function createRoom() {
   state.isSoloTest = false;
 
   try {
-    await state.db.ref(`rooms/${code}/meta`).set({
-      hostId: state.playerId,
-      status: 'lobby',
-      createdAt: firebase.database.ServerValue.TIMESTAMP
-    });
+    await state.db.ref(`rooms/${code}/meta`).set({ hostId: state.playerId, status: 'lobby', createdAt: firebase.database.ServerValue.TIMESTAMP });
     await registerPlayerInRoom(code);
     attachRoomListeners(code);
     showLobbyRosterUI(code);
@@ -1646,31 +1705,26 @@ async function joinRoom() {
     state.isSoloTest = false;
     await registerPlayerInRoom(code);
     attachRoomListeners(code);
-    if (meta.status === 'active') enterGameHud();
-    else showLobbyRosterUI(code);
+    if (meta.status === 'active') {
+      await enterLandscapeFullscreen();
+      enterGameHud();
+    } else {
+      showLobbyRosterUI(code);
+    }
   } catch (err) {
     showLobbyError('Join failed: ' + err.message);
   }
 }
 
 async function registerPlayerInRoom(code) {
-  state.hp = 100;
-  state.shield = 0;
-  state.score = 0;
-  state.isDead = false;
-
+  state.hp = 100; state.shield = 0; state.score = 0; state.isDead = false;
   const playerRef = state.db.ref(`rooms/${code}/players/${state.playerId}`);
   state.selfPlayerRef = playerRef;
 
   await playerRef.set({
-    name: state.playerName,
-    hp: state.hp,
-    maxHp: state.maxHp,
-    shield: state.shield,
-    score: state.score,
-    weapon: state.currentGun,
-    lastHitBy: '',
-    location: { lat: state.location.lat, lng: state.location.lng, accuracy: state.location.accuracy, heading: state.location.heading || 0 },
+    name: state.playerName, hp: state.hp, maxHp: state.maxHp, shield: state.shield, score: state.score,
+    weapon: state.currentGun, lastHitBy: '',
+    location: { lat: state.location.lat, lng: state.location.lng, accuracy: state.location.accuracy, heading: state.compassHeading || 0 },
     updatedAt: firebase.database.ServerValue.TIMESTAMP
   });
   playerRef.onDisconnect().remove();
@@ -1696,7 +1750,10 @@ function attachRoomListeners(code) {
     const me = players[state.playerId];
     if (me && state.inMatch) {
       handleSelfVitalsSync(me.hp, me.shield, me.lastHitBy);
-      if (typeof me.score === 'number') state.score = me.score;
+      if (typeof me.score === 'number') {
+        state.score = me.score;
+        el.hudScoreBadge.textContent = `${state.score} PTS`;
+      }
     }
     renderLobbyPlayersList();
     refreshTargetDropdown();
@@ -1751,14 +1808,11 @@ function launchSoloTestArena() {
   state.roomCode = 'TEST';
   state.isSoloTest = true;
   state.isHost = true;
-  state.hp = 100;
-  state.shield = 0;
-  state.score = 0;
+  state.hp = 100; state.shield = 0; state.score = 0;
   state.players = {
     [state.playerId]: { name: state.playerName, hp: 100, maxHp: 100, shield: 0, score: 0, weapon: state.currentGun, location: state.location }
   };
-  if (!state.mockGpsEnabled) setMockGpsMode(true);
-  if (!state.friendlyFireTest) setFriendlyFireMode(true);
+  if (!state.testModeEnabled) setTestMode(true);
   enterGameHud();
 }
 
@@ -1776,9 +1830,7 @@ async function leaveRoom() {
     state.selfPlayerRef = null;
   }
   detachRoomListeners();
-  state.roomCode = null;
-  state.players = {};
-  state.isSoloTest = false;
+  state.roomCode = null; state.players = {}; state.isSoloTest = false;
   el.roomLobbyPanel.classList.add('hidden');
   el.roomEntryPanel.classList.remove('hidden');
   showScreen('lobby');
@@ -1787,22 +1839,24 @@ async function leaveRoom() {
 function enterGameHud() {
   state.inMatch = true;
   state.isDead = false;
-  state.hp = 100;
-  state.shield = 0;
+  state.hp = 100; state.shield = 0;
   el.hudRoomBadge.textContent = `#${state.roomCode || 'TEST'}`;
+  el.hudScoreBadge.textContent = `${state.score} PTS`;
   updateVitalsUI();
   updateAmmoHud();
+  updateAngleHud();
   refreshTargetDropdown();
   showScreen('game');
 
   if (state.cameraStatus === 'Standby') requestCamera();
-  if (state.gpsStatus === 'Standby' && !state.mockGpsEnabled) requestGps();
+  if (state.gpsStatus === 'Standby' && !state.testModeEnabled) requestGps();
+  if (state.gyroStatus === 'Standby') attachMotionListeners();
 }
 
 function syncLocationToFirebase() {
   if (!state.selfPlayerRef || !state.roomCode || state.isSoloTest) return;
   state.selfPlayerRef.child('location').set({
-    lat: state.location.lat, lng: state.location.lng, accuracy: state.location.accuracy, heading: state.location.heading || 0
+    lat: state.location.lat, lng: state.location.lng, accuracy: state.location.accuracy, heading: state.compassHeading || 0
   }).catch(() => {});
   state.selfPlayerRef.child('updatedAt').set(firebase.database.ServerValue.TIMESTAMP).catch(() => {});
 }
@@ -1842,9 +1896,11 @@ async function onTargetHit(targetPlayerId) {
     mock.hp = res.nextHp;
     mock.shield = res.nextShield;
     state.score += dmg;
+    el.hudScoreBadge.textContent = `${state.score} PTS`;
     showHudToast(`HIT ${mock.name} (-${dmg})`);
     if (mock.hp === 0) {
       state.score += 50;
+      el.hudScoreBadge.textContent = `${state.score} PTS`;
       showHudToast(`ELIMINATED ${mock.name} (+50)`);
       setTimeout(() => { if (state.mockTargets[targetPlayerId]) state.mockTargets[targetPlayerId].hp = 100; }, 5000);
     }
@@ -1867,6 +1923,7 @@ async function onTargetHit(targetPlayerId) {
     if (result.committed) {
       const pts = eliminatedTarget ? dmg + 50 : dmg;
       state.score += pts;
+      el.hudScoreBadge.textContent = `${state.score} PTS`;
       if (state.selfPlayerRef) state.selfPlayerRef.child('score').transaction((s) => (s || 0) + pts);
       showHudToast(eliminatedTarget ? `ELIMINATED ${targetName}! (+${pts})` : `HIT ${targetName} (-${dmg})`);
     }
@@ -1880,8 +1937,7 @@ window.onTargetHit = onTargetHit;
 function applyDamageLocallyAndSync(dmg, sourceLabel) {
   if (state.isDead) return;
   const { nextHp, nextShield } = computeShieldedDamage(state.hp, state.shield, dmg);
-  state.hp = nextHp;
-  state.shield = nextShield;
+  state.hp = nextHp; state.shield = nextShield;
   updateVitalsUI();
   if (state.shield === 0) el.shieldOverlay.classList.add('hidden');
   triggerDamageFeedback(sourceLabel);
@@ -1945,37 +2001,26 @@ function triggerElimination(attackerName) {
   state.respawnTimerId = setInterval(() => {
     secondsLeft -= 1;
     el.respawnCountdown.textContent = String(Math.max(0, secondsLeft));
-    if (secondsLeft <= 0) {
-      clearRespawnTimer();
-      respawnPlayer();
-    }
+    if (secondsLeft <= 0) { clearRespawnTimer(); respawnPlayer(); }
   }, 1000);
 }
 
 function clearRespawnTimer() { if (state.respawnTimerId) { clearInterval(state.respawnTimerId); state.respawnTimerId = null; } }
 
 function clearAllStatusEffects() {
-  clearTimeout(state.smokeTimerId);
-  clearTimeout(state.flashTimerId);
-  clearTimeout(state.empTimerId);
-  clearTimeout(state.shieldTimerId);
-  clearInterval(state.medkitIntervalId);
-  clearTimeout(state.medkitTimerId);
+  clearTimeout(state.smokeTimerId); clearTimeout(state.flashTimerId);
+  clearTimeout(state.empTimerId); clearTimeout(state.shieldTimerId);
+  clearInterval(state.medkitIntervalId); clearTimeout(state.medkitTimerId);
 
   state.isEmpJammed = false;
-  el.smokeOverlay.classList.add('hidden');
-  el.flashbangOverlay.classList.add('hidden');
-  el.empOverlay.classList.add('hidden');
-  el.radarEmpStatic.classList.add('hidden');
-  el.shieldOverlay.classList.add('hidden');
-  el.medkitOverlay.classList.add('hidden');
+  el.smokeOverlay.classList.add('hidden'); el.flashbangOverlay.classList.add('hidden');
+  el.empOverlay.classList.add('hidden'); el.radarEmpStatic.classList.add('hidden');
+  el.shieldOverlay.classList.add('hidden'); el.medkitOverlay.classList.add('hidden');
   el.crosshair.classList.remove('jammed');
 }
 
 async function respawnPlayer() {
-  state.isDead = false;
-  state.hp = 100;
-  state.shield = 0;
+  state.isDead = false; state.hp = 100; state.shield = 0;
   el.btnFire.disabled = false;
   el.screenEliminated.classList.add('hidden');
   updateVitalsUI();
@@ -1983,9 +2028,8 @@ async function respawnPlayer() {
   updateAmmoHud();
 
   if (state.selfPlayerRef && !state.isSoloTest) {
-    try {
-      await state.selfPlayerRef.update({ hp: 100, shield: 0, lastHitBy: '', updatedAt: firebase.database.ServerValue.TIMESTAMP });
-    } catch (_) {}
+    try { await state.selfPlayerRef.update({ hp: 100, shield: 0, lastHitBy: '', updatedAt: firebase.database.ServerValue.TIMESTAMP }); }
+    catch (_) {}
   }
   showHudToast('REDEPLOYED // HP 100');
 }
