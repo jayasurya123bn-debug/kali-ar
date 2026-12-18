@@ -174,6 +174,8 @@ const state = {
   // Multiplayer & Radar
   firebaseReady: false,
   db: null,
+  authPromise: null,
+  serverTimeOffset: 0,
   players: {},
   roomMetaRef: null,
   roomPlayersRef: null,
@@ -183,7 +185,8 @@ const state = {
   mockTargets: {},
   radarShockwaves: [],
   radarSweepAngle: 0,
-  radarRafId: null
+  radarRafId: null,
+  cooldownRafId: null
 };
 
 /* ==========================================================================
@@ -307,8 +310,6 @@ document.addEventListener('DOMContentLoaded', () => {
   selectGun('ar15', false);
   updateHardwareBadges();
   CombatFX.init();
-  startRadarLoop();
-  startCooldownLoop();
 });
 
 function getOrCreatePlayerId() {
@@ -352,10 +353,31 @@ function initFirebase() {
     state.db = firebase.database();
     state.firebaseReady = true;
     el.firebaseWarning.classList.add('hidden');
+    state.db.ref('.info/serverTimeOffset').on('value', (snap) => {
+      state.serverTimeOffset = snap.val() || 0;
+    });
+    if (firebase.auth) {
+      state.authPromise = firebase.auth().signInAnonymously()
+        .then((cred) => {
+          if (cred && cred.user) state.playerId = cred.user.uid;
+          return true;
+        })
+        .catch((err) => {
+          console.warn('Anonymous auth failed:', err);
+          return false;
+        });
+    }
   } catch (err) {
     showLobbyError('Firebase init failed: ' + err.message);
     state.firebaseReady = false;
   }
+}
+
+async function ensureFirebaseAuth() {
+  if (!state.authPromise) return true;
+  const ok = await state.authPromise;
+  if (!ok) showLobbyError('Firebase Anonymous Auth failed. Enable Anonymous sign-in in Firebase Console.');
+  return ok;
 }
 
 function restoreInputs() {
@@ -628,6 +650,7 @@ function bindEvents() {
 
   el.btnHitTest.addEventListener('click', () => {
     SoundFX.unlock();
+    if (!state.testModeEnabled && !state.isSoloTest) { showHudToast('Enable Test Mode to use HIT test'); return; }
     const targetId = el.targetSelect.value;
     if (!targetId) { showHudToast('Select a target first'); return; }
     onTargetHit(targetId);
@@ -689,6 +712,7 @@ const CombatFX = {
   particles: [],
   shells: [],
   smokePuffs: [],
+  rafId: null,
 
   init() {
     this.canvas = el.combatFxCanvas;
@@ -699,7 +723,19 @@ const CombatFX = {
     };
     resize();
     window.addEventListener('resize', resize);
-    requestAnimationFrame(() => this.loop());
+  },
+
+  start() {
+    if (this.rafId !== null) return;
+    this.rafId = requestAnimationFrame(() => this.loop());
+  },
+
+  stop() {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    if (this.ctx && this.canvas) this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
   },
 
   getAnchorCenter(elem, fallbackX, fallbackY) {
@@ -849,7 +885,8 @@ const CombatFX = {
       ctx.restore();
     }
 
-    requestAnimationFrame(() => this.loop());
+    if (state.inMatch) this.rafId = requestAnimationFrame(() => this.loop());
+    else this.rafId = null;
   }
 };
 
@@ -1079,6 +1116,7 @@ function addRadarShockwave(type, origin, radiusMeters) {
 }
 
 function startRadarLoop() {
+  stopRadarLoop();
   const ctx = el.radarCanvas.getContext('2d');
   const size = el.radarCanvas.width;
   const cx = size / 2;
@@ -1202,9 +1240,17 @@ function startRadarLoop() {
       ? (nearestDist >= 1000 ? `${(nearestDist / 1000).toFixed(1)}km` : `${Math.round(nearestDist)}m`)
       : '--m';
 
-    state.radarRafId = requestAnimationFrame(draw);
+    if (state.inMatch) state.radarRafId = requestAnimationFrame(draw);
+    else state.radarRafId = null;
   }
   state.radarRafId = requestAnimationFrame(draw);
+}
+
+function stopRadarLoop() {
+  if (state.radarRafId !== null) {
+    cancelAnimationFrame(state.radarRafId);
+    state.radarRafId = null;
+  }
 }
 
 /* ==========================================================================
@@ -1493,18 +1539,29 @@ function startReload() {
     const pct = Math.min(100, (elapsed / g.reloadMs) * 100);
     el.reloadProgressFill.style.width = `${pct}%`;
 
-    if (elapsed < g.reloadMs && state.inMatch) {
+    if (elapsed < g.reloadMs && state.inMatch && !state.isDead) {
       state.reloadAnimFrame = requestAnimationFrame(step);
     } else {
-      state.ammo[g.id] = g.maxAmmo;
+      if (!state.isDead && state.inMatch) state.ammo[g.id] = g.maxAmmo;
       state.isReloading = false;
-      el.btnFire.disabled = false;
+      state.reloadAnimFrame = null;
+      el.btnFire.disabled = state.isDead;
       el.reloadBarContainer.classList.add('hidden');
       el.reloadProgressFill.style.width = '0%';
       updateAmmoHud();
     }
   }
   state.reloadAnimFrame = requestAnimationFrame(step);
+}
+
+function cancelReload() {
+  if (state.reloadAnimFrame !== null) {
+    cancelAnimationFrame(state.reloadAnimFrame);
+    state.reloadAnimFrame = null;
+  }
+  state.isReloading = false;
+  el.reloadBarContainer.classList.add('hidden');
+  el.reloadProgressFill.style.width = '0%';
 }
 
 /* ==========================================================================
@@ -1514,6 +1571,7 @@ function setCooldown(id, ms) { state.cooldowns[id] = performance.now() + ms; }
 function getCooldownRemaining(id) { return Math.max(0, (state.cooldowns[id] || 0) - performance.now()); }
 
 function startCooldownLoop() {
+  stopCooldownLoop();
   const circumference = 94.25;
   function tick() {
     const now = performance.now();
@@ -1530,9 +1588,17 @@ function startCooldownLoop() {
         btn.classList.remove('on-cooldown');
       }
     });
-    requestAnimationFrame(tick);
+    if (state.inMatch) state.cooldownRafId = requestAnimationFrame(tick);
+    else state.cooldownRafId = null;
   }
-  requestAnimationFrame(tick);
+  state.cooldownRafId = requestAnimationFrame(tick);
+}
+
+function stopCooldownLoop() {
+  if (state.cooldownRafId !== null) {
+    cancelAnimationFrame(state.cooldownRafId);
+    state.cooldownRafId = null;
+  }
 }
 
 async function throwGrenade(type) {
@@ -1583,7 +1649,8 @@ async function throwGrenade(type) {
 
 function handleIncomingEvent(eventId, event, allowSelf = false) {
   if (!event || !event.origin || state.processedEventIds.has(eventId)) return;
-  if (Date.now() - (event.createdAt || Date.now()) > 5000) return;
+  const nowMs = state.firebaseReady && !state.isSoloTest ? Date.now() + state.serverTimeOffset : Date.now();
+  if (nowMs - (event.createdAt || nowMs) > 5000) return;
 
   state.processedEventIds.add(eventId);
   addRadarShockwave(event.type, event.origin, event.radiusMeters);
@@ -1703,16 +1770,25 @@ function getValidatedPlayerName() {
 async function createRoom() {
   clearLobbyError();
   if (!state.firebaseReady) { showLobbyError('Firebase not configured. Use Offline Test Arena.'); return; }
+  if (!(await ensureFirebaseAuth())) return;
   const name = getValidatedPlayerName();
   if (!name) return;
 
-  const code = String(Math.floor(1000 + Math.random() * 9000));
-  state.roomCode = code;
-  state.isHost = true;
-  state.isSoloTest = false;
-
   try {
-    await state.db.ref(`rooms/${code}/meta`).set({ hostId: state.playerId, status: 'lobby', createdAt: firebase.database.ServerValue.TIMESTAMP });
+    let code = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const candidate = String(Math.floor(1000 + Math.random() * 9000));
+      const res = await state.db.ref(`rooms/${candidate}/meta`).transaction((current) => {
+        if (current !== null) return undefined;
+        return { hostId: state.playerId, status: 'lobby', createdAt: firebase.database.ServerValue.TIMESTAMP };
+      });
+      if (res.committed) { code = candidate; break; }
+    }
+    if (!code) { showLobbyError('Could not allocate a free room code. Try again.'); return; }
+
+    state.roomCode = code;
+    state.isHost = true;
+    state.isSoloTest = false;
     await registerPlayerInRoom(code);
     attachRoomListeners(code);
     showLobbyRosterUI(code);
@@ -1724,6 +1800,7 @@ async function createRoom() {
 async function joinRoom() {
   clearLobbyError();
   if (!state.firebaseReady) { showLobbyError('Firebase not configured.'); return; }
+  if (!(await ensureFirebaseAuth())) return;
   const name = getValidatedPlayerName();
   if (!name) return;
 
@@ -1851,10 +1928,17 @@ function launchSoloTestArena() {
 }
 
 async function leaveRoom() {
+  const departingRoom = !state.isSoloTest ? state.roomCode : null;
   state.inMatch = false;
   stopHoldFire();
+  cancelReload();
+  el.btnFire.disabled = false;
+  CombatFX.stop();
+  stopRadarLoop();
+  stopCooldownLoop();
   clearRespawnTimer();
   clearAllStatusEffects();
+  state.processedEventIds.clear();
   if (state.isScoped) toggleScope(false);
   el.screenEliminated.classList.add('hidden');
   el.leaderboardModal.classList.add('hidden');
@@ -1862,6 +1946,12 @@ async function leaveRoom() {
   if (state.selfPlayerRef) {
     try { await state.selfPlayerRef.remove(); } catch (_) {}
     state.selfPlayerRef = null;
+  }
+  if (departingRoom && state.db) {
+    try {
+      const playersSnap = await state.db.ref(`rooms/${departingRoom}/players`).once('value');
+      if (!playersSnap.exists()) await state.db.ref(`rooms/${departingRoom}`).remove();
+    } catch (_) {}
   }
   detachRoomListeners();
   state.roomCode = null; state.players = {}; state.isSoloTest = false;
@@ -1874,6 +1964,10 @@ function enterGameHud() {
   state.inMatch = true;
   state.isDead = false;
   state.hp = 100; state.shield = 0;
+  state.ammo = { ar15: GUNS.ar15.maxAmmo, mp5: GUNS.mp5.maxAmmo, sniper: GUNS.sniper.maxAmmo, shotgun: GUNS.shotgun.maxAmmo };
+  state.cooldowns = {};
+  cancelReload();
+  el.btnFire.disabled = false;
   el.hudRoomBadge.textContent = `#${state.roomCode || 'TEST'}`;
   el.hudScoreBadge.textContent = `${state.score} PTS`;
   updateVitalsUI();
@@ -1881,6 +1975,9 @@ function enterGameHud() {
   updateAngleHud();
   refreshTargetDropdown();
   showScreen('game');
+  CombatFX.start();
+  startRadarLoop();
+  startCooldownLoop();
 
   if (state.cameraStatus === 'Standby') requestCamera();
   if (state.gpsStatus === 'Standby' && !state.testModeEnabled) requestGps();
@@ -1948,7 +2045,9 @@ async function onTargetHit(targetPlayerId) {
     let eliminatedTarget = false;
     let targetName = 'Target';
     const result = await targetRef.transaction((current) => {
-      if (!current || current.hp <= 0) return current;
+      eliminatedTarget = false;
+      targetName = 'Target';
+      if (!current || current.hp <= 0) return undefined;
       targetName = current.name || 'Target';
       const { nextHp, nextShield } = computeShieldedDamage(current.hp, current.shield, dmg);
       if (nextHp === 0) eliminatedTarget = true;
@@ -1966,8 +2065,6 @@ async function onTargetHit(targetPlayerId) {
   }
 }
 
-window.onTargetHit = onTargetHit;
-
 function applyDamageLocallyAndSync(dmg, sourceLabel) {
   if (state.isDead) return;
   const { nextHp, nextShield } = computeShieldedDamage(state.hp, state.shield, dmg);
@@ -1977,8 +2074,16 @@ function applyDamageLocallyAndSync(dmg, sourceLabel) {
   triggerDamageFeedback(sourceLabel);
 
   if (state.selfPlayerRef && !state.isSoloTest) {
-    state.selfPlayerRef.update({
-      hp: state.hp, shield: state.shield, lastHitBy: sourceLabel, updatedAt: firebase.database.ServerValue.TIMESTAMP
+    state.selfPlayerRef.transaction((current) => {
+      if (!current || current.hp <= 0) return current;
+      const synced = computeShieldedDamage(current.hp, current.shield, dmg);
+      return {
+        ...current,
+        hp: synced.nextHp,
+        shield: synced.nextShield,
+        lastHitBy: sourceLabel,
+        updatedAt: firebase.database.ServerValue.TIMESTAMP
+      };
     }).catch(() => {});
   }
   if (state.hp <= 0) triggerElimination(sourceLabel);
@@ -2022,6 +2127,7 @@ function triggerDamageFeedback(attackerName) {
 function triggerElimination(attackerName) {
   state.isDead = true;
   stopHoldFire();
+  cancelReload();
   clearAllStatusEffects();
   if (state.isScoped) toggleScope(false);
   el.btnFire.disabled = true;
@@ -2110,7 +2216,7 @@ function renderLeaderboard() {
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
         <span class="neon-cyan" style="font-weight:900;">${scoreVal} PTS</span>
-        ${!isMe ? `<button type="button" class="btn btn-small btn-outline-cyan lb-hit-btn" data-id="${escapeHtml(id)}">HIT</button>` : ''}
+        ${!isMe && (state.testModeEnabled || state.isSoloTest) ? `<button type="button" class="btn btn-small btn-outline-cyan lb-hit-btn" data-id="${escapeHtml(id)}">HIT</button>` : ''}
       </div>
     `;
     el.leaderboardList.appendChild(li);

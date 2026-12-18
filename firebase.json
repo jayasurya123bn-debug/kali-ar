@@ -5,6 +5,7 @@
       "firebase.json",
       ".firebaserc",
       "database.rules.json",
+      "tests.js",
       ".gitignore",
       ".git/**",
       "**/.*",

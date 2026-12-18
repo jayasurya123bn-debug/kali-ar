@@ -1,8 +1,21 @@
 {
   "rules": {
     "rooms": {
-      ".read": true,
-      ".write": true
+      "$code": {
+        ".read": "auth != null",
+        "meta": {
+          ".write": "auth != null && (!data.exists() || data.child('hostId').val() === auth.uid || !newData.exists())"
+        },
+        "players": {
+          "$pid": {
+            ".write": "auth != null",
+            ".validate": "!newData.exists() || newData.hasChildren(['name', 'hp', 'maxHp', 'shield', 'score'])"
+          }
+        },
+        "events": {
+          ".write": "auth != null"
+        }
+      }
     }
   }
 }

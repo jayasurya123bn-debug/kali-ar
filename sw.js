@@ -1,6 +1,6 @@
 /* Kali AR Service Worker — enables PWA installability and offline shell caching */
 
-const CACHE_NAME = 'kali-ar-v3';
+const CACHE_NAME = 'kali-ar-v4';
 const APP_SHELL = [
   './',
   './index.html',
