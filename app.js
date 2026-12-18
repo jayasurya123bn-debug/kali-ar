@@ -283,12 +283,9 @@ const el = {
   radarGpsLabel: document.getElementById('radar-gps-label'),
   radarDistanceReadout: document.getElementById('radar-distance-readout'),
 
-  targetSelect: document.getElementById('target-select'),
-  btnHitTest: document.getElementById('btn-hit-test'),
-  btnToggleTestHud: document.getElementById('btn-toggle-test-hud'),
-  selfTestRange: document.getElementById('self-test-range'),
   hudToast: document.getElementById('hud-toast'),
   crosshair: document.getElementById('crosshair'),
+  crosshairLockTag: document.getElementById('crosshair-lock-tag'),
   btnScopeAds: document.getElementById('btn-scope-ads'),
 
   reloadBarContainer: document.getElementById('reload-bar-container'),
@@ -680,7 +677,6 @@ function bindEvents() {
   });
 
   el.toggleTestModeLobby.addEventListener('change', (e) => setTestMode(e.target.checked));
-  el.btnToggleTestHud.addEventListener('click', () => setTestMode(!state.testModeEnabled));
 
   el.btnCreateRoom.addEventListener('click', () => { SoundFX.unlock(); createRoom(); });
   el.btnJoinRoom.addEventListener('click', () => { SoundFX.unlock(); joinRoom(); });
@@ -727,14 +723,6 @@ function bindEvents() {
 
   el.btnReload.addEventListener('click', () => { SoundFX.unlock(); startReload(); });
   el.btnScopeAds.addEventListener('click', () => { SoundFX.unlock(); toggleScope(!state.isScoped); });
-
-  el.btnHitTest.addEventListener('click', () => {
-    SoundFX.unlock();
-    if (!state.testModeEnabled && !state.isSoloTest) { showHudToast('Enable Test Mode to use HIT test'); return; }
-    const targetId = el.targetSelect.value;
-    if (!targetId) { showHudToast('Select a target first'); return; }
-    onTargetHit(targetId);
-  });
 
   el.btnCycleWeapon.addEventListener('click', () => {
     SoundFX.unlock();
@@ -1084,8 +1072,6 @@ function requestGps() {
 function setTestMode(enabled) {
   state.testModeEnabled = enabled;
   el.toggleTestModeLobby.checked = enabled;
-  el.btnToggleTestHud.textContent = enabled ? 'TEST: ON' : 'TEST: OFF';
-  el.btnToggleTestHud.classList.toggle('active', enabled);
 
   if (state.mockGpsTimerId) { clearInterval(state.mockGpsTimerId); state.mockGpsTimerId = null; }
 
@@ -1113,12 +1099,10 @@ function setTestMode(enabled) {
         state.mockTargets.mock_drone_far.location.lat = baseLat - Math.cos(tick * 0.6) * 0.00024;
         state.mockTargets.mock_drone_far.location.lng = baseLng + Math.sin(tick * 0.6) * 0.00022;
       }
-      refreshTargetDropdown();
     }, 1000);
     if (state.inMatch) showHudToast('Mock GPS & Friendly-Fire ON');
   } else {
     state.mockTargets = {};
-    refreshTargetDropdown();
     requestGps();
     if (state.inMatch) showHudToast('Test Mode OFF');
   }
@@ -1129,7 +1113,6 @@ function seedMockTargets(baseLat, baseLng) {
     mock_drone_near: { name: 'HOSTILE-01', hp: 100, maxHp: 100, shield: 0, score: 0, weapon: 'mp5', location: { lat: baseLat + 0.00006, lng: baseLng + 0.00006, accuracy: 4 } },
     mock_drone_far: { name: 'HOSTILE-02', hp: 100, maxHp: 100, shield: 25, score: 0, weapon: 'sniper', location: { lat: baseLat - 0.00022, lng: baseLng + 0.00018, accuracy: 5 } }
   };
-  refreshTargetDropdown();
 }
 
 function updateHardwareBadges() {
@@ -1297,13 +1280,14 @@ function startRadarLoop() {
       }
     }
 
+    const sight = updateSightLockIndicator();
     for (const pt of pts) {
       const rad = toRad(pt.bearing - headingOffset - 90);
       const norm = Math.min(1, pt.dist / maxRange);
       const px = cx + Math.cos(rad) * (norm * (radius - 6));
       const py = cy + Math.sin(rad) * (norm * (radius - 6));
-      const isSelected = el.targetSelect.value === pt.id;
-      const dotColor = isSelected ? '#ffdd00' : (pt.player.hp <= 0 ? '#666' : '#ff0055');
+      const isSelected = sight && sight.id === pt.id;
+      const dotColor = isSelected ? '#fbbf24' : (pt.player.hp <= 0 ? '#666' : '#ef4444');
 
       ctx.save();
       ctx.fillStyle = dotColor; ctx.shadowColor = dotColor; ctx.shadowBlur = 10;
@@ -1570,8 +1554,8 @@ function fireGunOnce() {
   triggerCrosshairPulse();
   triggerScreenShake(Boolean(g.heavyShake));
 
-  const lockedTargetId = el.targetSelect.value || findLiveTargetInSight();
-  if (lockedTargetId) onTargetHit(lockedTargetId);
+  const targetId = findLiveTargetInSight();
+  if (targetId) onTargetHit(targetId);
 
   if (state.ammo[g.id] <= 0) {
     stopHoldFire();
@@ -1695,13 +1679,15 @@ async function throwGrenade(type) {
   let originLat = state.location.lat;
   let originLng = state.location.lng;
 
-  const lockedId = el.targetSelect.value;
+  const lockedId = findLiveTargetInSight();
   const combined = getAllCombinedTargets();
   if (lockedId && combined[lockedId] && combined[lockedId].location && combined[lockedId].location.lat != null) {
     originLat = combined[lockedId].location.lat;
     originLng = combined[lockedId].location.lng;
-  } else if (state.testModeEnabled) {
-    originLat = offsetLatMeters(state.location.lat, Number(el.selfTestRange.value || 2));
+  } else {
+    const hdgRad = toRad(state.compassHeading || 0);
+    originLat = offsetLatMeters(state.location.lat, Math.cos(hdgRad) * 8);
+    originLng = state.location.lng + (Math.sin(hdgRad) * 8) / (111320 * Math.max(0.1, Math.cos(toRad(state.location.lat))));
   }
 
   const eventPayload = {
@@ -2279,7 +2265,7 @@ async function respawnPlayer() {
 /* ==========================================================================
    TARGET LOCK DROPDOWN & LEADERBOARD
    ========================================================================== */
-function findLiveTargetInSight() {
+function findLiveTargetInSight(withDetails = false) {
   if (state.location.lat == null || state.location.lng == null) return null;
   const g = GUNS[state.currentGun];
   const maxAngle = g.id === 'sniper' ? (state.isScoped ? 10 : 15) : g.id === 'shotgun' ? 35 : 25;
@@ -2287,7 +2273,7 @@ function findLiveTargetInSight() {
   const heading = state.compassHeading || 0;
   const combined = getAllCombinedTargets();
 
-  let bestId = null;
+  let best = null;
   let bestDist = Infinity;
   for (const [id, p] of Object.entries(combined)) {
     if (id === state.playerId || !p || (p.hp ?? 100) <= 0) continue;
@@ -2298,28 +2284,27 @@ function findLiveTargetInSight() {
     const angleDiff = Math.abs(((bearing - heading + 540) % 360) - 180);
     if (angleDiff <= maxAngle && dist < bestDist) {
       bestDist = dist;
-      bestId = id;
+      best = { id, name: p.name || 'Operator', dist: Math.round(dist) };
     }
   }
-  return bestId;
+  if (!best) return null;
+  return withDetails ? best : best.id;
+}
+
+function updateSightLockIndicator() {
+  const sight = state.inMatch && !state.isDead ? findLiveTargetInSight(true) : null;
+  el.crosshair.classList.toggle('locked', Boolean(sight));
+  if (sight) {
+    el.crosshairLockTag.textContent = `LOCKED: ${sight.name.toUpperCase()} · ${sight.dist}m`;
+    el.crosshairLockTag.classList.remove('hidden');
+  } else {
+    el.crosshairLockTag.classList.add('hidden');
+  }
+  return sight;
 }
 
 function refreshTargetDropdown() {
-  const prevValue = el.targetSelect.value;
-  const combined = getAllCombinedTargets();
-  const options = ['<option value="">Live Sight (Auto)</option>'];
-
-  Object.entries(combined).forEach(([id, p]) => {
-    if (id === state.playerId) return;
-    let distTag = '';
-    if (state.location.lat != null && p.location && p.location.lat != null) {
-      distTag = ` · ${Math.round(haversineDistance(state.location.lat, state.location.lng, p.location.lat, p.location.lng))}m`;
-    }
-    options.push(`<option value="${escapeHtml(id)}">${escapeHtml(p.name || 'Operator')} (${p.hp ?? 100}HP${distTag})</option>`);
-  });
-
-  el.targetSelect.innerHTML = options.join('');
-  if ([...el.targetSelect.options].some((o) => o.value === prevValue)) el.targetSelect.value = prevValue;
+  updateSightLockIndicator();
 }
 
 function renderLeaderboard() {
@@ -2343,14 +2328,9 @@ function renderLeaderboard() {
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
         <span class="neon-cyan" style="font-weight:900;">${scoreVal} PTS</span>
-        ${!isMe && (state.testModeEnabled || state.isSoloTest) ? `<button type="button" class="btn btn-small btn-outline-cyan lb-hit-btn" data-id="${escapeHtml(id)}">HIT</button>` : ''}
       </div>
     `;
     el.leaderboardList.appendChild(li);
-  });
-
-  el.leaderboardList.querySelectorAll('.lb-hit-btn').forEach((btn) => {
-    btn.addEventListener('click', () => { onTargetHit(btn.dataset.id); renderLeaderboard(); });
   });
 }
 

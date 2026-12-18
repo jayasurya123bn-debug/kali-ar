@@ -304,20 +304,6 @@
               </div>
             </div>
           </div>
-
-          <!-- Compact Target Lock & Test Strip -->
-          <div class="target-strip glass-panel">
-            <select id="target-select" class="target-select" aria-label="Target Lock">
-              <option value="">Live Sight (Auto)</option>
-            </select>
-            <button id="btn-hit-test" type="button" class="btn-hit-test">HIT</button>
-            <button id="btn-toggle-test-hud" type="button" class="mock-gps-pill compact-pill">TEST: OFF</button>
-            <select id="self-test-range" class="target-select compact-select" aria-label="Test Blast Range">
-              <option value="2">2m</option>
-              <option value="8">8m</option>
-              <option value="22">22m</option>
-            </select>
-          </div>
         </div>
 
         <!-- Top-Right Utility Controls -->
@@ -333,7 +319,7 @@
       <!-- Toast Notification -->
       <div id="hud-toast" class="hud-toast hidden" role="status"></div>
 
-      <!-- Center Crosshair & Sniper Scope Toggle -->
+      <!-- Center Crosshair, Live Sight Lock & Sniper Scope Toggle -->
       <div id="crosshair" class="crosshair" data-weapon="ar15" aria-hidden="true">
         <div class="ch-ring"></div>
         <div class="ch-tick ch-top"></div>
@@ -342,6 +328,7 @@
         <div class="ch-tick ch-left"></div>
         <div class="ch-dot"></div>
       </div>
+      <div id="crosshair-lock-tag" class="crosshair-lock-tag hidden" aria-live="polite"></div>
 
       <button id="btn-scope-ads" type="button" class="btn-scope-ads glass-panel">
         AIM / ADS

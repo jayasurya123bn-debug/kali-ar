@@ -899,6 +899,27 @@ input[type="password"]:focus { border-color: var(--cyan); }
 }
 .crosshair.pulse { transform: translate(-50%, -50%) scale(1.24); }
 .crosshair.jammed { opacity: 0.35; animation: empJitter 0.12s steps(2) infinite; }
+.crosshair.locked .ch-ring { border-color: var(--red) !important; box-shadow: 0 0 14px rgba(239, 68, 68, 0.55); }
+.crosshair.locked .ch-tick,
+.crosshair.locked .ch-dot { background: var(--red) !important; }
+
+.crosshair-lock-tag {
+  position: absolute;
+  top: calc(50% + 58px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 6, 8, 0.88);
+  border: 1px solid rgba(239, 68, 68, 0.7);
+  color: #fecaca;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.12em;
+  padding: 3px 9px;
+  border-radius: 2px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 12;
+}
 
 .ch-ring, .ch-tick, .ch-dot { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); transition: all 0.15s ease; }
 .ch-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--weapon-color); }
