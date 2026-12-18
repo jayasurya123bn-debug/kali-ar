@@ -97,22 +97,29 @@ test('haversineDistance and calculateBearing handle zero and cardinal points', (
   assert.ok(Math.abs(east - 90) < 0.01);
 });
 
-test('handleIncomingEvent respects serverTimeOffset and deduplicates', () => {
+test('handleIncomingEvent ignores stale events and deduplicates recent ones', () => {
   const ctx = loadAppContext();
   ctx.state.inMatch = true;
   ctx.state.firebaseReady = true;
   ctx.state.isSoloTest = false;
   ctx.state.location = { lat: 37.7749, lng: -122.4194, accuracy: 5, heading: 0 };
 
-  // Simulate device clock 10s ahead of server (serverTimeOffset = -10000)
-  ctx.state.serverTimeOffset = -10000;
-  const serverNow = Date.now() - 10000;
+  const now = Date.now();
+  ctx.handleIncomingEvent('evt_stale', {
+    type: 'smoke',
+    senderId: 'other_player',
+    radiusMeters: 15,
+    origin: { lat: 37.7749, lng: -122.4194 },
+    createdAt: now - 10000
+  });
+  assert.equal(ctx.state.processedEventIds.has('evt_stale'), false);
+
   ctx.handleIncomingEvent('evt_1', {
     type: 'smoke',
     senderId: 'other_player',
     radiusMeters: 15,
     origin: { lat: 37.7749, lng: -122.4194 },
-    createdAt: serverNow - 1000
+    createdAt: now - 1000
   });
   assert.equal(ctx.state.processedEventIds.has('evt_1'), true);
 });
@@ -123,12 +130,15 @@ test('onTargetHit aborts transaction on dead target without awarding points', as
   ctx.state.isDead = false;
   ctx.state.roomCode = '1234';
   ctx.state.score = 0;
-  ctx.state.db = {
-    ref: () => ({
-      transaction: async (fn) => {
-        const out = fn({ name: 'DEAD_OP', hp: 0, shield: 0 });
-        return { committed: out !== undefined };
-      }
+  ctx.state.db = {};
+  ctx.window.fbSdk = {
+    doc: () => ({}),
+    serverTimestamp: () => 'ts',
+    increment: (n) => n,
+    updateDoc: async () => {},
+    runTransaction: async (_db, fn) => fn({
+      get: async () => ({ exists: () => true, data: () => ({ name: 'DEAD_OP', hp: 0, shield: 0 }) }),
+      update: () => { throw new Error('Should not update dead target'); }
     })
   };
 

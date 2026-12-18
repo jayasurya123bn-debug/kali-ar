@@ -251,7 +251,9 @@ select:focus-visible {
   text-transform: uppercase;
 }
 
-input[type="text"] {
+input[type="text"],
+input[type="email"],
+input[type="password"] {
   width: 100%;
   min-height: 44px;
   background: #06080c;
@@ -267,7 +269,15 @@ input[type="text"] {
   -webkit-user-select: text;
   transition: border-color 0.15s ease;
 }
-input[type="text"]:focus { border-color: var(--cyan); }
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus { border-color: var(--cyan); }
+
+.auth-panel { display: flex; flex-direction: column; gap: 10px; }
+.auth-inputs { display: flex; flex-direction: column; gap: 8px; }
+.auth-btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.auth-signed-in { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.auth-user-email { font-family: var(--font-mono); font-size: 0.84rem; color: var(--cyan-bright); margin-top: 2px; word-break: break-all; }
 
 .btn {
   min-height: 44px;

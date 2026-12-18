@@ -171,15 +171,16 @@ const state = {
   mockGpsTimerId: null,
   location: { lat: null, lng: null, accuracy: null, heading: 0 },
 
-  // Multiplayer & Radar
+  // Multiplayer & Radar (Firestore Enterprise 'kali-ar-db')
   firebaseReady: false,
   db: null,
-  authPromise: null,
+  auth: null,
+  authUser: null,
   serverTimeOffset: 0,
   players: {},
-  roomMetaRef: null,
-  roomPlayersRef: null,
-  roomEventsRef: null,
+  unsubRoomMeta: null,
+  unsubRoomPlayers: null,
+  unsubRoomEvents: null,
   selfPlayerRef: null,
   processedEventIds: new Set(),
   mockTargets: {},
@@ -202,6 +203,16 @@ const el = {
   httpsWarning: document.getElementById('https-warning'),
   firebaseWarning: document.getElementById('firebase-warning'),
   lobbyError: document.getElementById('lobby-error'),
+
+  authSignedOut: document.getElementById('auth-signed-out'),
+  authSignedIn: document.getElementById('auth-signed-in'),
+  authEmail: document.getElementById('auth-email'),
+  authPassword: document.getElementById('auth-password'),
+  btnEmailSignin: document.getElementById('btn-email-signin'),
+  btnEmailSignup: document.getElementById('btn-email-signup'),
+  btnGoogleSignin: document.getElementById('btn-google-signin'),
+  btnSignOut: document.getElementById('btn-sign-out'),
+  authUserLabel: document.getElementById('auth-user-label'),
 
   playerNameInput: document.getElementById('player-name-input'),
   btnEnableHw: document.getElementById('btn-enable-hw'),
@@ -337,8 +348,8 @@ function isFirebaseConfigured() {
     firebaseConfig &&
     firebaseConfig.apiKey &&
     !firebaseConfig.apiKey.includes('YOUR_') &&
-    firebaseConfig.databaseURL &&
-    !firebaseConfig.databaseURL.includes('YOUR_')
+    firebaseConfig.projectId &&
+    !firebaseConfig.projectId.includes('YOUR_')
   );
 }
 
@@ -348,25 +359,47 @@ function initFirebase() {
     state.firebaseReady = false;
     return;
   }
+  if (!window.fbSdk) {
+    window.addEventListener('fb-sdk-ready', initFirebase, { once: true });
+    return;
+  }
   try {
-    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-    state.db = firebase.database();
+    const sdk = window.fbSdk;
+    const app = sdk.getApps().length ? sdk.getApps()[0] : sdk.initializeApp(firebaseConfig);
+    state.auth = sdk.getAuth(app);
+    state.db = sdk.getFirestore(app, 'kali-ar-db');
     state.firebaseReady = true;
     el.firebaseWarning.classList.add('hidden');
-    state.db.ref('.info/serverTimeOffset').on('value', (snap) => {
-      state.serverTimeOffset = snap.val() || 0;
+
+    sdk.onAuthStateChanged(state.auth, async (user) => {
+      state.authUser = user || null;
+      if (user) {
+        state.playerId = user.uid;
+        const label = user.displayName || user.email || user.uid;
+        el.authUserLabel.textContent = label;
+        el.authSignedOut.classList.add('hidden');
+        el.authSignedIn.classList.remove('hidden');
+        if (!el.playerNameInput.value.trim()) {
+          const fallbackName = (user.displayName || (user.email ? user.email.split('@')[0] : 'OPERATOR')).slice(0, 16);
+          el.playerNameInput.value = fallbackName;
+          state.playerName = fallbackName;
+          localStorage.setItem('kali_player_name', fallbackName);
+        }
+        try {
+          await sdk.setDoc(sdk.doc(state.db, 'users', user.uid), {
+            uid: user.uid,
+            displayName: (state.playerName || user.displayName || 'Operator').slice(0, 32),
+            email: user.email || '',
+            updatedAt: sdk.serverTimestamp()
+          }, { merge: true });
+        } catch (err) {
+          console.warn('User profile sync skipped:', err);
+        }
+      } else {
+        el.authSignedIn.classList.add('hidden');
+        el.authSignedOut.classList.remove('hidden');
+      }
     });
-    if (firebase.auth) {
-      state.authPromise = firebase.auth().signInAnonymously()
-        .then((cred) => {
-          if (cred && cred.user) state.playerId = cred.user.uid;
-          return true;
-        })
-        .catch((err) => {
-          console.warn('Anonymous auth failed:', err);
-          return false;
-        });
-    }
   } catch (err) {
     showLobbyError('Firebase init failed: ' + err.message);
     state.firebaseReady = false;
@@ -374,10 +407,52 @@ function initFirebase() {
 }
 
 async function ensureFirebaseAuth() {
-  if (!state.authPromise) return true;
-  const ok = await state.authPromise;
-  if (!ok) showLobbyError('Firebase Anonymous Auth failed. Enable Anonymous sign-in in Firebase Console.');
-  return ok;
+  if (state.authUser) return true;
+  showLobbyError('Please sign in with Email/Password or Google first to play online.');
+  return false;
+}
+
+async function signInWithEmail() {
+  clearLobbyError();
+  if (!state.firebaseReady || !window.fbSdk) { showLobbyError('Firebase not ready.'); return; }
+  const email = el.authEmail.value.trim();
+  const password = el.authPassword.value;
+  if (!email || !password) { showLobbyError('Enter email and password.'); return; }
+  try {
+    await window.fbSdk.signInWithEmailAndPassword(state.auth, email, password);
+  } catch (err) {
+    showLobbyError('Sign in failed: ' + err.message);
+  }
+}
+
+async function signUpWithEmail() {
+  clearLobbyError();
+  if (!state.firebaseReady || !window.fbSdk) { showLobbyError('Firebase not ready.'); return; }
+  const email = el.authEmail.value.trim();
+  const password = el.authPassword.value;
+  if (!email || password.length < 6) { showLobbyError('Enter a valid email and 6+ character password.'); return; }
+  try {
+    await window.fbSdk.createUserWithEmailAndPassword(state.auth, email, password);
+  } catch (err) {
+    showLobbyError('Registration failed: ' + err.message);
+  }
+}
+
+async function signInWithGoogle() {
+  clearLobbyError();
+  if (!state.firebaseReady || !window.fbSdk) { showLobbyError('Firebase not ready.'); return; }
+  try {
+    const provider = new window.fbSdk.GoogleAuthProvider();
+    await window.fbSdk.signInWithPopup(state.auth, provider);
+  } catch (err) {
+    showLobbyError('Google Sign-In failed: ' + err.message);
+  }
+}
+
+async function signOutOperator() {
+  if (!state.auth || !window.fbSdk) return;
+  if (state.roomCode && !state.isSoloTest) await leaveRoom();
+  await window.fbSdk.signOut(state.auth);
 }
 
 function restoreInputs() {
@@ -574,13 +649,13 @@ function updateAngleHud() {
 }
 
 function maybeSyncHeadingToFirebase() {
-  if (!state.selfPlayerRef || !state.roomCode || state.isSoloTest) return;
+  if (!state.selfPlayerRef || !state.roomCode || state.isSoloTest || !window.fbSdk) return;
   const now = performance.now();
   const delta = Math.abs(state.compassHeading - state.lastSyncedHeading);
   if (now - state.lastHeadingSyncTime > 550 && delta >= 5) {
     state.lastHeadingSyncTime = now;
     state.lastSyncedHeading = state.compassHeading;
-    state.selfPlayerRef.child('location/heading').set(state.compassHeading).catch(() => {});
+    window.fbSdk.updateDoc(state.selfPlayerRef, { 'location.heading': state.compassHeading }).catch(() => {});
   }
 }
 
@@ -588,6 +663,11 @@ function maybeSyncHeadingToFirebase() {
    EVENT BINDINGS
    ========================================================================== */
 function bindEvents() {
+  el.btnEmailSignin.addEventListener('click', () => { SoundFX.unlock(); signInWithEmail(); });
+  el.btnEmailSignup.addEventListener('click', () => { SoundFX.unlock(); signUpWithEmail(); });
+  el.btnGoogleSignin.addEventListener('click', () => { SoundFX.unlock(); signInWithGoogle(); });
+  el.btnSignOut.addEventListener('click', () => signOutOperator());
+
   el.playerNameInput.addEventListener('input', () => {
     state.playerName = el.playerNameInput.value.trim();
     localStorage.setItem('kali_player_name', state.playerName);
@@ -1630,15 +1710,16 @@ async function throwGrenade(type) {
     senderName: state.playerName || 'Operator',
     radiusMeters: def.radiusMeters,
     origin: { lat: originLat, lng: originLng },
-    createdAt: state.firebaseReady && !state.isSoloTest ? firebase.database.ServerValue.TIMESTAMP : Date.now()
+    createdAt: Date.now()
   };
 
   showHudToast(`DEPLOYED ${def.name}`);
 
-  if (state.roomEventsRef && !state.isSoloTest) {
+  if (state.db && state.roomCode && !state.isSoloTest && window.fbSdk) {
     try {
-      const pushed = await state.roomEventsRef.push(eventPayload);
-      if (state.testModeEnabled) handleIncomingEvent(pushed.key, { ...eventPayload, createdAt: Date.now() }, true);
+      const eventsCol = window.fbSdk.collection(state.db, 'rooms', state.roomCode, 'events');
+      const pushed = await window.fbSdk.addDoc(eventsCol, eventPayload);
+      if (state.testModeEnabled) handleIncomingEvent(pushed.id, eventPayload, true);
     } catch (err) {
       console.warn('Event push failed:', err);
     }
@@ -1649,7 +1730,7 @@ async function throwGrenade(type) {
 
 function handleIncomingEvent(eventId, event, allowSelf = false) {
   if (!event || !event.origin || state.processedEventIds.has(eventId)) return;
-  const nowMs = state.firebaseReady && !state.isSoloTest ? Date.now() + state.serverTimeOffset : Date.now();
+  const nowMs = Date.now();
   if (nowMs - (event.createdAt || nowMs) > 5000) return;
 
   state.processedEventIds.add(eventId);
@@ -1769,20 +1850,24 @@ function getValidatedPlayerName() {
 
 async function createRoom() {
   clearLobbyError();
-  if (!state.firebaseReady) { showLobbyError('Firebase not configured. Use Offline Test Arena.'); return; }
+  if (!state.firebaseReady || !window.fbSdk) { showLobbyError('Firebase not configured. Use Offline Test Arena.'); return; }
   if (!(await ensureFirebaseAuth())) return;
   const name = getValidatedPlayerName();
   if (!name) return;
 
+  const sdk = window.fbSdk;
   try {
     let code = null;
     for (let attempt = 0; attempt < 5; attempt++) {
       const candidate = String(Math.floor(1000 + Math.random() * 9000));
-      const res = await state.db.ref(`rooms/${candidate}/meta`).transaction((current) => {
-        if (current !== null) return undefined;
-        return { hostId: state.playerId, status: 'lobby', createdAt: firebase.database.ServerValue.TIMESTAMP };
+      const roomRef = sdk.doc(state.db, 'rooms', candidate);
+      const created = await sdk.runTransaction(state.db, async (tx) => {
+        const snap = await tx.get(roomRef);
+        if (snap.exists()) return false;
+        tx.set(roomRef, { hostId: state.playerId, status: 'lobby', createdAt: sdk.serverTimestamp() });
+        return true;
       });
-      if (res.committed) { code = candidate; break; }
+      if (created) { code = candidate; break; }
     }
     if (!code) { showLobbyError('Could not allocate a free room code. Try again.'); return; }
 
@@ -1799,7 +1884,7 @@ async function createRoom() {
 
 async function joinRoom() {
   clearLobbyError();
-  if (!state.firebaseReady) { showLobbyError('Firebase not configured.'); return; }
+  if (!state.firebaseReady || !window.fbSdk) { showLobbyError('Firebase not configured.'); return; }
   if (!(await ensureFirebaseAuth())) return;
   const name = getValidatedPlayerName();
   if (!name) return;
@@ -1807,10 +1892,11 @@ async function joinRoom() {
   const code = el.joinCodeInput.value.trim();
   if (!/^\d{4}$/.test(code)) { showLobbyError('Enter a valid 4-digit room code.'); return; }
 
+  const sdk = window.fbSdk;
   try {
-    const metaSnap = await state.db.ref(`rooms/${code}/meta`).once('value');
+    const metaSnap = await sdk.getDoc(sdk.doc(state.db, 'rooms', code));
     if (!metaSnap.exists()) { showLobbyError(`Room #${code} not found.`); return; }
-    const meta = metaSnap.val();
+    const meta = metaSnap.data();
     state.roomCode = code;
     state.isHost = meta.hostId === state.playerId;
     state.isSoloTest = false;
@@ -1828,35 +1914,35 @@ async function joinRoom() {
 }
 
 async function registerPlayerInRoom(code) {
+  const sdk = window.fbSdk;
   state.hp = 100; state.shield = 0; state.score = 0; state.isDead = false;
-  const playerRef = state.db.ref(`rooms/${code}/players/${state.playerId}`);
+  const playerRef = sdk.doc(state.db, 'rooms', code, 'players', state.playerId);
   state.selfPlayerRef = playerRef;
 
-  await playerRef.set({
+  await sdk.setDoc(playerRef, {
+    uid: state.playerId,
     name: state.playerName, hp: state.hp, maxHp: state.maxHp, shield: state.shield, score: state.score,
     weapon: state.currentGun, lastHitBy: '',
     location: { lat: state.location.lat, lng: state.location.lng, accuracy: state.location.accuracy, heading: state.compassHeading || 0 },
-    updatedAt: firebase.database.ServerValue.TIMESTAMP
+    updatedAt: sdk.serverTimestamp()
   });
-  playerRef.onDisconnect().remove();
 }
 
 function attachRoomListeners(code) {
   detachRoomListeners();
-  state.roomMetaRef = state.db.ref(`rooms/${code}/meta`);
-  state.roomPlayersRef = state.db.ref(`rooms/${code}/players`);
-  state.roomEventsRef = state.db.ref(`rooms/${code}/events`);
+  const sdk = window.fbSdk;
 
-  state.roomMetaRef.on('value', (snap) => {
-    const meta = snap.val();
-    if (!meta) return;
+  state.unsubRoomMeta = sdk.onSnapshot(sdk.doc(state.db, 'rooms', code), (snap) => {
+    if (!snap.exists()) return;
+    const meta = snap.data();
     state.isHost = meta.hostId === state.playerId;
     updateLobbyHostControls();
     if (meta.status === 'active' && !state.inMatch) enterGameHud();
   });
 
-  state.roomPlayersRef.on('value', (snap) => {
-    const players = snap.val() || {};
+  state.unsubRoomPlayers = sdk.onSnapshot(sdk.collection(state.db, 'rooms', code, 'players'), (snap) => {
+    const players = {};
+    snap.forEach((d) => { players[d.id] = d.data(); });
     state.players = players;
     const me = players[state.playerId];
     if (me && state.inMatch) {
@@ -1871,16 +1957,23 @@ function attachRoomListeners(code) {
     if (!el.leaderboardModal.classList.contains('hidden')) renderLeaderboard();
   });
 
-  state.roomEventsRef.limitToLast(15).on('child_added', (snap) => {
+  const eventsQ = sdk.query(
+    sdk.collection(state.db, 'rooms', code, 'events'),
+    sdk.orderBy('createdAt', 'desc'),
+    sdk.limit(15)
+  );
+  state.unsubRoomEvents = sdk.onSnapshot(eventsQ, (snap) => {
     if (!state.inMatch) return;
-    handleIncomingEvent(snap.key, snap.val(), false);
+    snap.docChanges().forEach((change) => {
+      if (change.type === 'added') handleIncomingEvent(change.doc.id, change.doc.data(), false);
+    });
   });
 }
 
 function detachRoomListeners() {
-  if (state.roomMetaRef) { state.roomMetaRef.off(); state.roomMetaRef = null; }
-  if (state.roomPlayersRef) { state.roomPlayersRef.off(); state.roomPlayersRef = null; }
-  if (state.roomEventsRef) { state.roomEventsRef.off(); state.roomEventsRef = null; }
+  if (state.unsubRoomMeta) { state.unsubRoomMeta(); state.unsubRoomMeta = null; }
+  if (state.unsubRoomPlayers) { state.unsubRoomPlayers(); state.unsubRoomPlayers = null; }
+  if (state.unsubRoomEvents) { state.unsubRoomEvents(); state.unsubRoomEvents = null; }
 }
 
 function showLobbyRosterUI(code) {
@@ -1908,8 +2001,8 @@ function renderLobbyPlayersList() {
 }
 
 async function startMultiplayerMatch() {
-  if (!state.roomCode || !state.db) return;
-  try { await state.db.ref(`rooms/${state.roomCode}/meta/status`).set('active'); }
+  if (!state.roomCode || !state.db || !window.fbSdk) return;
+  try { await window.fbSdk.updateDoc(window.fbSdk.doc(state.db, 'rooms', state.roomCode), { status: 'active' }); }
   catch (err) { showLobbyError('Start failed: ' + err.message); }
 }
 
@@ -1943,14 +2036,14 @@ async function leaveRoom() {
   el.screenEliminated.classList.add('hidden');
   el.leaderboardModal.classList.add('hidden');
 
-  if (state.selfPlayerRef) {
-    try { await state.selfPlayerRef.remove(); } catch (_) {}
+  if (state.selfPlayerRef && window.fbSdk) {
+    try { await window.fbSdk.deleteDoc(state.selfPlayerRef); } catch (_) {}
     state.selfPlayerRef = null;
   }
-  if (departingRoom && state.db) {
+  if (departingRoom && state.db && window.fbSdk) {
     try {
-      const playersSnap = await state.db.ref(`rooms/${departingRoom}/players`).once('value');
-      if (!playersSnap.exists()) await state.db.ref(`rooms/${departingRoom}`).remove();
+      const playersSnap = await window.fbSdk.getDocs(window.fbSdk.collection(state.db, 'rooms', departingRoom, 'players'));
+      if (playersSnap.empty) await window.fbSdk.deleteDoc(window.fbSdk.doc(state.db, 'rooms', departingRoom));
     } catch (_) {}
   }
   detachRoomListeners();
@@ -1985,21 +2078,23 @@ function enterGameHud() {
 }
 
 function syncLocationToFirebase() {
-  if (!state.selfPlayerRef || !state.roomCode || state.isSoloTest) return;
-  state.selfPlayerRef.child('location').set({
-    lat: state.location.lat, lng: state.location.lng, accuracy: state.location.accuracy, heading: state.compassHeading || 0
+  if (!state.selfPlayerRef || !state.roomCode || state.isSoloTest || !window.fbSdk) return;
+  window.fbSdk.updateDoc(state.selfPlayerRef, {
+    location: { lat: state.location.lat, lng: state.location.lng, accuracy: state.location.accuracy, heading: state.compassHeading || 0 },
+    updatedAt: window.fbSdk.serverTimestamp()
   }).catch(() => {});
-  state.selfPlayerRef.child('updatedAt').set(firebase.database.ServerValue.TIMESTAMP).catch(() => {});
 }
 
 function syncWeaponToFirebase() {
-  if (!state.selfPlayerRef || !state.roomCode || state.isSoloTest) return;
-  state.selfPlayerRef.child('weapon').set(state.currentGun).catch(() => {});
+  if (!state.selfPlayerRef || !state.roomCode || state.isSoloTest || !window.fbSdk) return;
+  window.fbSdk.updateDoc(state.selfPlayerRef, { weapon: state.currentGun }).catch(() => {});
 }
 
 function syncVitalsToFirebase() {
-  if (!state.selfPlayerRef || !state.roomCode || state.isSoloTest) return;
-  state.selfPlayerRef.update({ hp: state.hp, shield: state.shield, updatedAt: firebase.database.ServerValue.TIMESTAMP }).catch(() => {});
+  if (!state.selfPlayerRef || !state.roomCode || state.isSoloTest || !window.fbSdk) return;
+  window.fbSdk.updateDoc(state.selfPlayerRef, {
+    hp: state.hp, shield: state.shield, updatedAt: window.fbSdk.serverTimestamp()
+  }).catch(() => {});
 }
 
 function computeShieldedDamage(currentHp, currentShield, dmg) {
@@ -2039,26 +2134,30 @@ async function onTargetHit(targetPlayerId) {
     return;
   }
 
-  if (!state.db || !state.roomCode) return;
-  const targetRef = state.db.ref(`rooms/${state.roomCode}/players/${targetPlayerId}`);
+  if (!state.db || !state.roomCode || !window.fbSdk) return;
+  const sdk = window.fbSdk;
+  const targetRef = sdk.doc(state.db, 'rooms', state.roomCode, 'players', targetPlayerId);
   try {
-    let eliminatedTarget = false;
-    let targetName = 'Target';
-    const result = await targetRef.transaction((current) => {
-      eliminatedTarget = false;
-      targetName = 'Target';
-      if (!current || current.hp <= 0) return undefined;
-      targetName = current.name || 'Target';
+    const outcome = await sdk.runTransaction(state.db, async (tx) => {
+      const snap = await tx.get(targetRef);
+      if (!snap.exists()) return null;
+      const current = snap.data();
+      if (current.hp <= 0) return null;
       const { nextHp, nextShield } = computeShieldedDamage(current.hp, current.shield, dmg);
-      if (nextHp === 0) eliminatedTarget = true;
-      return { ...current, hp: nextHp, shield: nextShield, lastHitBy: state.playerName || 'Hostile', updatedAt: Date.now() };
+      tx.update(targetRef, {
+        hp: nextHp,
+        shield: nextShield,
+        lastHitBy: (state.playerName || 'Hostile').slice(0, 32),
+        updatedAt: sdk.serverTimestamp()
+      });
+      return { eliminated: nextHp === 0, targetName: current.name || 'Target' };
     });
-    if (result.committed) {
-      const pts = eliminatedTarget ? dmg + 50 : dmg;
+    if (outcome) {
+      const pts = outcome.eliminated ? dmg + 50 : dmg;
       state.score += pts;
       el.hudScoreBadge.textContent = `${state.score} PTS`;
-      if (state.selfPlayerRef) state.selfPlayerRef.child('score').transaction((s) => (s || 0) + pts);
-      showHudToast(eliminatedTarget ? `ELIMINATED ${targetName}! (+${pts})` : `HIT ${targetName} (-${dmg})`);
+      if (state.selfPlayerRef) sdk.updateDoc(state.selfPlayerRef, { score: sdk.increment(pts) }).catch(() => {});
+      showHudToast(outcome.eliminated ? `ELIMINATED ${outcome.targetName}! (+${pts})` : `HIT ${outcome.targetName} (-${dmg})`);
     }
   } catch (err) {
     console.warn('Hit sync error:', err);
@@ -2073,17 +2172,20 @@ function applyDamageLocallyAndSync(dmg, sourceLabel) {
   if (state.shield === 0) el.shieldOverlay.classList.add('hidden');
   triggerDamageFeedback(sourceLabel);
 
-  if (state.selfPlayerRef && !state.isSoloTest) {
-    state.selfPlayerRef.transaction((current) => {
-      if (!current || current.hp <= 0) return current;
+  if (state.selfPlayerRef && !state.isSoloTest && window.fbSdk) {
+    const sdk = window.fbSdk;
+    sdk.runTransaction(state.db, async (tx) => {
+      const snap = await tx.get(state.selfPlayerRef);
+      if (!snap.exists()) return;
+      const current = snap.data();
+      if (current.hp <= 0) return;
       const synced = computeShieldedDamage(current.hp, current.shield, dmg);
-      return {
-        ...current,
+      tx.update(state.selfPlayerRef, {
         hp: synced.nextHp,
         shield: synced.nextShield,
-        lastHitBy: sourceLabel,
-        updatedAt: firebase.database.ServerValue.TIMESTAMP
-      };
+        lastHitBy: String(sourceLabel || '').slice(0, 32),
+        updatedAt: sdk.serverTimestamp()
+      });
     }).catch(() => {});
   }
   if (state.hp <= 0) triggerElimination(sourceLabel);
@@ -2167,8 +2269,8 @@ async function respawnPlayer() {
   state.ammo[state.currentGun] = GUNS[state.currentGun].maxAmmo;
   updateAmmoHud();
 
-  if (state.selfPlayerRef && !state.isSoloTest) {
-    try { await state.selfPlayerRef.update({ hp: 100, shield: 0, lastHitBy: '', updatedAt: firebase.database.ServerValue.TIMESTAMP }); }
+  if (state.selfPlayerRef && !state.isSoloTest && window.fbSdk) {
+    try { await window.fbSdk.updateDoc(state.selfPlayerRef, { hp: 100, shield: 0, lastHitBy: '', updatedAt: window.fbSdk.serverTimestamp() }); }
     catch (_) {}
   }
   showHudToast('REDEPLOYED // HP 100');

@@ -1,0 +1,154 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId} (Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, matches userId)
+//   - displayName: string (required, 1..32 chars)
+//   - email: string (optional, valid email or empty)
+//   - updatedAt: timestamp or number (required)
+//
+// Collection: rooms
+// Document ID: {roomCode} (4-digit room code)
+// Fields:
+//   - hostId: string (required, immutable, Firebase Auth UID)
+//   - status: string (required, "lobby" or "active")
+//   - createdAt: timestamp or number (required)
+//
+// Collection: rooms/{roomCode}/players
+// Document ID: {playerId} (Firebase Auth UID)
+// Fields:
+//   - uid: string (required, immutable, matches playerId)
+//   - name: string (required, 1..16 chars)
+//   - hp: number (required, 0..100)
+//   - maxHp: number (required, 100)
+//   - shield: number (required, 0..50)
+//   - score: number (required, >= 0)
+//   - weapon: string (required, one of ar15, mp5, sniper, shotgun)
+//   - lastHitBy: string (required, 0..32 chars)
+//   - location: map (required, has lat, lng, accuracy, heading)
+//   - updatedAt: timestamp or number (required)
+//
+// Collection: rooms/{roomCode}/events
+// Document ID: {eventId}
+// Fields:
+//   - type: string (required, one of smoke, flashbang, emp, frag)
+//   - senderId: string (required, matches request.auth.uid)
+//   - senderName: string (required, 1..32 chars)
+//   - radiusMeters: number (required, > 0 and <= 50)
+//   - origin: map (required, has lat and lng numbers)
+//   - createdAt: number (required)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    function isValidUser(userId) {
+      let data = request.resource.data;
+      return hasRequiredFields(['uid', 'displayName', 'updatedAt']) &&
+        data.uid == userId &&
+        validStringLength('displayName', 1, 32) &&
+        (!('email' in data) || data.email is string);
+    }
+
+    function isValidRoom() {
+      let data = request.resource.data;
+      return hasRequiredFields(['hostId', 'status', 'createdAt']) &&
+        data.hostId is string &&
+        data.status in ['lobby', 'active'];
+    }
+
+    function isValidPlayer(playerId) {
+      let data = request.resource.data;
+      return hasRequiredFields(['uid', 'name', 'hp', 'maxHp', 'shield', 'score', 'weapon', 'lastHitBy', 'location', 'updatedAt']) &&
+        data.uid == playerId &&
+        validStringLength('name', 1, 16) &&
+        data.hp is number && data.hp >= 0 && data.hp <= 100 &&
+        data.maxHp == 100 &&
+        data.shield is number && data.shield >= 0 && data.shield <= 50 &&
+        data.score is number && data.score >= 0 &&
+        data.weapon in ['ar15', 'mp5', 'sniper', 'shotgun'] &&
+        data.lastHitBy is string && data.lastHitBy.size() <= 32 &&
+        data.location is map &&
+        data.location.keys().hasAll(['lat', 'lng', 'accuracy', 'heading']);
+    }
+
+    function isValidEvent() {
+      let data = request.resource.data;
+      return hasRequiredFields(['type', 'senderId', 'senderName', 'radiusMeters', 'origin', 'createdAt']) &&
+        data.type in ['smoke', 'flashbang', 'emp', 'frag'] &&
+        data.senderId == request.auth.uid &&
+        validStringLength('senderName', 1, 32) &&
+        data.radiusMeters is number && data.radiusMeters > 0 && data.radiusMeters <= 50 &&
+        data.origin is map &&
+        data.origin.lat is number && data.origin.lng is number &&
+        data.createdAt is number;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(userId);
+      allow update: if isOwner(userId) && isValidUser(userId) && request.resource.data.uid == resource.data.uid;
+      allow delete: if isOwner(userId);
+    }
+
+    match /rooms/{roomCode} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidRoom() && request.resource.data.hostId == request.auth.uid;
+      allow update: if isAuthenticated() && isValidRoom() &&
+        resource.data.hostId == request.auth.uid &&
+        request.resource.data.hostId == resource.data.hostId;
+      allow delete: if isAuthenticated();
+
+      match /players/{playerId} {
+        allow read: if isAuthenticated();
+        allow create: if isOwner(playerId) && isValidPlayer(playerId);
+        // Any authenticated player in the room can apply hit damage via transaction,
+        // while uid remains immutable.
+        allow update: if isAuthenticated() && isValidPlayer(playerId) &&
+          request.resource.data.uid == resource.data.uid;
+        allow delete: if isOwner(playerId);
+      }
+
+      match /events/{eventId} {
+        allow read: if isAuthenticated();
+        allow create: if isAuthenticated() && isValidEvent();
+        allow update, delete: if false;
+      }
+    }
+
+    // Default deny for everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
