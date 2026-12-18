@@ -1570,7 +1570,7 @@ function fireGunOnce() {
   triggerCrosshairPulse();
   triggerScreenShake(Boolean(g.heavyShake));
 
-  const lockedTargetId = el.targetSelect.value;
+  const lockedTargetId = el.targetSelect.value || findLiveTargetInSight();
   if (lockedTargetId) onTargetHit(lockedTargetId);
 
   if (state.ammo[g.id] <= 0) {
@@ -2279,10 +2279,35 @@ async function respawnPlayer() {
 /* ==========================================================================
    TARGET LOCK DROPDOWN & LEADERBOARD
    ========================================================================== */
+function findLiveTargetInSight() {
+  if (state.location.lat == null || state.location.lng == null) return null;
+  const g = GUNS[state.currentGun];
+  const maxAngle = g.id === 'sniper' ? (state.isScoped ? 10 : 15) : g.id === 'shotgun' ? 35 : 25;
+  const maxRangeM = g.id === 'sniper' ? 250 : g.id === 'shotgun' ? 45 : 120;
+  const heading = state.compassHeading || 0;
+  const combined = getAllCombinedTargets();
+
+  let bestId = null;
+  let bestDist = Infinity;
+  for (const [id, p] of Object.entries(combined)) {
+    if (id === state.playerId || !p || (p.hp ?? 100) <= 0) continue;
+    if (!p.location || p.location.lat == null || p.location.lng == null) continue;
+    const dist = haversineDistance(state.location.lat, state.location.lng, p.location.lat, p.location.lng);
+    if (dist > maxRangeM) continue;
+    const bearing = calculateBearing(state.location.lat, state.location.lng, p.location.lat, p.location.lng);
+    const angleDiff = Math.abs(((bearing - heading + 540) % 360) - 180);
+    if (angleDiff <= maxAngle && dist < bestDist) {
+      bestDist = dist;
+      bestId = id;
+    }
+  }
+  return bestId;
+}
+
 function refreshTargetDropdown() {
   const prevValue = el.targetSelect.value;
   const combined = getAllCombinedTargets();
-  const options = ['<option value="">Free Fire (No Lock)</option>'];
+  const options = ['<option value="">Live Sight (Auto)</option>'];
 
   Object.entries(combined).forEach(([id, p]) => {
     if (id === state.playerId) return;

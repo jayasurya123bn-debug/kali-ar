@@ -159,3 +159,15 @@ test('enterGameHud resets ammo and cooldowns, leaveRoom clears processedEventIds
   await ctx.leaveRoom();
   assert.equal(ctx.state.processedEventIds.size, 0);
 });
+
+test('findLiveTargetInSight selects alive opponent in compass cone and ignores behind/dead', () => {
+  const ctx = loadAppContext();
+  ctx.state.location = { lat: 0, lng: 0, accuracy: 5, heading: 0 };
+  ctx.state.compassHeading = 0; // Facing North
+  ctx.state.players = {
+    dead_north: { name: 'DEAD', hp: 0, location: { lat: 0.0002, lng: 0 } },
+    alive_south: { name: 'SOUTH', hp: 100, location: { lat: -0.0002, lng: 0 } },
+    alive_north: { name: 'NORTH', hp: 100, location: { lat: 0.0003, lng: 0 } }
+  };
+  assert.equal(ctx.findLiveTargetInSight(), 'alive_north');
+});
